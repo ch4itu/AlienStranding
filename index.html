@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alien Stranding</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0d1117;
+            font-family: 'Courier New', Courier, monospace;
+            color: #c9d1d9;
+            touch-action: none;
+        }
+        #gameCanvas {
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            padding: 10px;
+        }
+        .hud-panel {
+            background: rgba(13, 17, 23, 0.9);
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 10px;
+            pointer-events: auto;
+            display: inline-block;
+            backdrop-filter: blur(4px);
+            transition: all 0.3s ease;
+            max-width: 100%;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .stat-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .stat-icon {
+            width: 24px;
+            text-align: center;
+            margin-right: 8px;
+            font-size: 16px;
+        }
+        .bar-container {
+            width: 100px;
+            height: 10px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 4px;
+            margin-left: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+        .bar-fill {
+            height: 100%;
+            transition: width 0.2s;
+        }
+        .hp-fill { background: #da3633; }
+        .xp-fill { background: #2f81f7; }
+        
+        #time-display {
+            float: right;
+            font-weight: bold;
+            color: #d29922;
+            margin-left: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #toggle-craft {
+            float: right;
+            cursor: pointer;
+            padding: 0 8px;
+            color: #8b949e;
+            font-size: 14px;
+        }
+
+        #craft-container {
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+            max-height: 400px;
+        }
+        #craft-container.collapsed {
+            max-height: 0;
+        }
+
+        #craft-panel {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap; 
+            max-width: 380px;
+        }
+        .craft-btn {
+            background: rgba(33, 38, 45, 0.8);
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 6px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 64px;
+            position: relative;
+            flex-shrink: 0;
+        }
+        .craft-btn:active { transform: scale(0.95); }
+        .craft-btn.active {
+            border-color: #2f81f7;
+            background: rgba(47, 129, 247, 0.15);
+            box-shadow: 0 0 8px rgba(47, 129, 247, 0.2);
+        }
+        .craft-btn.disabled { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+        .craft-icon { font-size: 20px; display: block; margin-bottom: 2px; }
+        .craft-name { font-size: 9px; display: block; font-weight: bold; text-transform: uppercase; color: #e6edf3; }
+        .craft-cost { font-size: 8px; color: #8b949e; display: block; line-height: 1.1; margin-top: 2px;}
+        .craft-key { 
+            font-size: 8px; 
+            position: absolute; 
+            top: 2px; 
+            right: 4px; 
+            color: #8b949e;
+        }
+
+        #log-panel {
+            position: absolute;
+            bottom: 100px;
+            left: 20px;
+            max-width: 300px;
+            pointer-events: none;
+        }
+        .log-entry {
+            background: rgba(13, 17, 23, 0.8);
+            border-left: 3px solid #2f81f7;
+            padding: 4px 8px;
+            margin-top: 4px;
+            font-size: 12px;
+            text-shadow: 1px 1px 0 #000;
+            transition: opacity 1s ease;
+            opacity: 1;
+            color: #e6edf3;
+        }
+        .log-entry.fade-out { opacity: 0; }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            text-align: right;
+            font-size: 12px;
+            opacity: 0.6;
+            color: #8b949e;
+        }
+        
+        #dpad {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 120px;
+            height: 120px;
+            pointer-events: auto;
+            display: none;
+        }
+        .dpad-btn {
+            position: absolute;
+            width: 45px;
+            height: 45px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            backdrop-filter: blur(2px);
+        }
+        .dpad-btn:active { background: rgba(255, 255, 255, 0.3); }
+        .dpad-up { top: 0; left: 37.5px; } 
+        .dpad-down { bottom: 0; left: 37.5px; }
+        .dpad-left { top: 37.5px; left: 0; }
+        .dpad-right { top: 37.5px; right: 0; }
+        
+        #action-btn {
+            position: absolute;
+            bottom: 40px;
+            right: 30px;
+            width: 70px;
+            height: 70px;
+            background: rgba(210, 153, 34, 0.3);
+            border: 2px solid rgba(210, 153, 34, 0.6);
+            border-radius: 50%;
+            pointer-events: auto;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 14px;
+            backdrop-filter: blur(2px);
+            color: #d29922;
+        }
+        #action-btn:active { background: rgba(210, 153, 34, 0.5); }
+
+        #cold-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            box-shadow: inset 0 0 100px rgba(0, 191, 255, 0.5);
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        @media (max-width: 768px) {
+            #dpad, #action-btn { display: block; display: flex; }
+            #controls-hint { display: none; }
+            #log-panel { bottom: 160px; left: 10px; font-size: 11px; }
+            .hud-panel { max-width: 98%; padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="cold-overlay"></div>
+
+<div id="ui-layer">
+    <div class="hud-panel">
+        <div class="stat-row" style="justify-content: space-between;">
+            <div style="display:flex; align-items:center;">
+                <span class="stat-icon">❤️</span> 
+                <span id="hp-text">100/100</span>
+                <div class="bar-container"><div id="hp-bar" class="bar-fill hp-fill" style="width: 100%"></div></div>
+            </div>
+            <div style="display:flex; align-items:center;">
+                <span id="time-display">Day 1</span>
+                <div id="toggle-craft" onclick="toggleCraft()">▼</div>
+            </div>
+        </div>
+        <div class="stat-row">
+            <span class="stat-icon">⭐</span>
+            <span id="lvl-text">Lvl 1</span>
+            <div class="bar-container"><div id="xp-bar" class="bar-fill xp-fill" style="width: 0%"></div></div>
+        </div>
+        
+        <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
+
+        <div class="stat-row" style="flex-wrap: wrap; gap: 8px;">
+            <div style="min-width: 60px;"><span class="stat-icon">🪵</span><span id="wood-count">0</span></div>
+            <div style="min-width: 60px;"><span class="stat-icon">🪨</span><span id="stone-count">0</span></div>
+            <div style="min-width: 60px;"><span class="stat-icon">🔩</span><span id="iron-count">0</span></div>
+            <div style="min-width: 60px;"><span class="stat-icon">💎</span><span id="crystal-count">0</span></div>
+        </div>
+
+        <div id="craft-container">
+            <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
+            <!-- Crafting UI -->
+            <div id="craft-panel">
+                <div class="craft-btn" id="btn-potion" onclick="craftPotion()">
+                    <span class="craft-key">1</span>
+                    <span class="craft-icon">💊</span>
+                    <span class="craft-name">Medkit</span>
+                    <span class="craft-cost">10 Wood</span>
+                </div>
+                <div class="craft-btn" id="btn-campfire" onclick="selectTool('campfire')">
+                    <span class="craft-key">2</span>
+                    <span class="craft-icon">🔥</span>
+                    <span class="craft-name">Campfire</span>
+                    <span class="craft-cost">10W 5S</span>
+                </div>
+                <div class="craft-btn" id="btn-bridge" onclick="selectTool('bridge')">
+                    <span class="craft-key">3</span>
+                    <span class="craft-icon">🪵</span>
+                    <span class="craft-name">Bridge</span>
+                    <span class="craft-cost">5 Wood</span>
+                </div>
+                <div class="craft-btn" id="btn-wall" onclick="selectTool('wall')">
+                    <span class="craft-key">4</span>
+                    <span class="craft-icon">🛡️</span>
+                    <span class="craft-name">Plasma</span>
+                    <span class="craft-cost">5 Iron</span>
+                </div>
+                <div class="craft-btn" id="btn-turret" onclick="selectTool('turret')">
+                    <span class="craft-key">5</span>
+                    <span class="craft-icon">📡</span>
+                    <span class="craft-name">Sentry</span>
+                    <span class="craft-cost">20I 10C</span>
+                </div>
+                <div class="craft-btn" id="btn-drill" onclick="craftDrill()">
+                    <span class="craft-key">6</span>
+                    <span class="craft-icon">⛏️</span>
+                    <span class="craft-name">Drill</span>
+                    <span class="craft-cost">30I 10C</span>
+                </div>
+                 <div class="craft-btn" id="btn-gun" onclick="craftGun()">
+                    <span class="craft-key">7</span>
+                    <span class="craft-icon">🔫</span>
+                    <span class="craft-name">Pulse Rifle</span>
+                    <span class="craft-cost">30I 15C</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="log-panel"></div>
+
+    <div id="controls-hint">
+        WASD / Arrows to Move<br>
+        Space to Interact/Shoot<br>
+        1-7 to Craft
+    </div>
+    
+    <!-- Mobile D-Pad -->
+    <div id="dpad">
+        <div class="dpad-btn dpad-up" data-key="ArrowUp"></div>
+        <div class="dpad-btn dpad-down" data-key="ArrowDown"></div>
+        <div class="dpad-btn dpad-left" data-key="ArrowLeft"></div>
+        <div class="dpad-btn dpad-right" data-key="ArrowRight"></div>
+    </div>
+    <div id="action-btn" data-key="Space">ACT</div>
+</div>
+
+<script>
+/**
+ * ALIEN STRANDING: OFFLINE EDITION
+ */
+
+// --- CONFIGURATION ---
+const WORLD_WIDTH = 200; // Large Map
+const WORLD_HEIGHT = 200;
+const ISO_WIDTH = 48; 
+const ISO_HEIGHT = 24; 
+const DAY_LENGTH = 60000; // ms
+
+// --- ASSETS / COLORS ---
+const COLORS = {
+    GRASS_TOP: '#2d333b', 
+    GRASS_SIDE: '#22272e',
+    WATER_TOP: '#1f6feb', 
+    WATER_SIDE: '#113e88',
+    SAND_TOP: '#d29922', 
+    SAND_SIDE: '#9e7112',
+    MOUNTAIN_TOP: '#57606a',
+    MOUNTAIN_SIDE: '#424953',
+    
+    TREE_TRUNK: '#3e2723', 
+    TREE_LEAVES: '#2e7d32', 
+    TREE_HIGHLIGHT: '#4caf50',
+    TREE_ALIEN: '#e056fd', // Distinct Pink/Purple for Flora
+    
+    ROCK: '#768390',
+    ROCK_SIDE: '#545d68',
+    IRON: '#d73a49', 
+    CRYSTAL: '#a371f7', 
+    
+    // Structures
+    FLOOR_TOP: '#6e7681',
+    FLOOR_SIDE: '#484f58',
+    // Plasma Wall Colors
+    WALL_TOP: 'rgba(56, 189, 248, 0.6)', 
+    WALL_SIDE: 'rgba(31, 111, 235, 0.4)',
+    
+    FIRE_TOP: '#ff7b72',
+    FIRE_SIDE: '#ffa198',
+    TURRET_TOP: '#e6edf3',
+    TURRET_SIDE: '#8b949e'
+};
+
+const TILES = {
+    GRASS: 0,
+    WATER: 1,
+    SAND: 2,
+    TREE: 3,
+    ROCK: 4,
+    FLOOR: 5,
+    WALL: 6, 
+    CAMPFIRE: 7,
+    TURRET: 8,
+    IRON: 9,
+    CRYSTAL: 10,
+    MOUNTAIN: 11
+};
+
+// --- HELPER: Fast Color Shade ---
+function adjustColor(color, amount) {
+    if (color && color.startsWith('#')) {
+        let col = color.slice(1);
+        let num = parseInt(col, 16);
+        let r = (num >> 16) + amount;
+        let g = ((num >> 8) & 0x00FF) + amount;
+        let b = (num & 0x0000FF) + amount;
+        if (r > 255) r = 255; else if (r < 0) r = 0;
+        if (g > 255) g = 255; else if (g < 0) g = 0;
+        if (b > 255) b = 255; else if (b < 0) b = 0;
+        return "#" + (g | (b << 8) | (r << 16)).toString(16).padStart(6, '0');
+    }
+    return color || '#000000';
+}
+
+const SHADOWS = {};
+for (let key in COLORS) {
+    SHADOWS[COLORS[key] + '_DARK'] = adjustColor(COLORS[key], -20);
+    SHADOWS[COLORS[key] + '_DARKER'] = adjustColor(COLORS[key], -40);
+}
+
+// Pseudorandom
+function getHash(x, y) {
+    return Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+}
+
+// Simple 2D Noise for natural terrain
+const Noise = {
+    seed: Math.random(),
+    hash: function(x, y) {
+        let s = Math.sin(x * 12.9898 + y * 78.233 + this.seed) * 43758.5453;
+        return s - Math.floor(s);
+    },
+    noise: function(x, y) {
+        let i_x = Math.floor(x);
+        let i_y = Math.floor(y);
+        let f_x = x - i_x;
+        let f_y = y - i_y;
+        let u_x = f_x * f_x * (3.0 - 2.0 * f_x);
+        let u_y = f_y * f_y * (3.0 - 2.0 * f_y);
+        let a = this.hash(i_x, i_y);
+        let b = this.hash(i_x + 1, i_y);
+        let c = this.hash(i_x, i_y + 1);
+        let d = this.hash(i_x + 1, i_y + 1);
+        return a + (b - a) * u_x + (c - a) * u_y + (a - b - c + d) * u_x * u_y;
+    }
+};
+
+// --- GAME STATE ---
+const state = {
+    map: [],
+    entities: [],
+    particles: [],
+    projectiles: [],
+    campfires: [], 
+    turrets: [],
+    plasmaWalls: [], 
+    player: {
+        x: 0, y: 0,
+        isoX: 0, isoY: 0,
+        hp: 100, maxHp: 100,
+        xp: 0, maxXp: 50, level: 1,
+        inventory: { wood: 0, stone: 0, iron: 0, crystal: 0 },
+        facing: { x: 0, y: 1 },
+        hasGun: false,
+        hasDrill: false,
+        moving: false,
+        lastMoveTime: 0,
+        freezing: false
+    },
+    camera: { x: 0, y: 0 },
+    keys: {},
+    hover: { x: -1, y: -1 },
+    selectedTool: null,
+    gameTime: 0,
+    dayCount: 1,
+    lastTime: 0
+};
+
+// --- INITIALIZATION ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: false }); 
+
+// Lighting Canvas (Offscreen)
+const lightCanvas = document.createElement('canvas');
+const lightCtx = lightCanvas.getContext('2d');
+
+function init() {
+    resize();
+    window.addEventListener('resize', resize);
+    setupInput();
+    generateWorld();
+    
+    // Safety check for timer
+    state.lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+    
+    log("CRITICAL ERROR: Ship crashed.");
+    log("Atmosphere: FREEZING at NIGHT.");
+}
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    lightCanvas.width = canvas.width;
+    lightCanvas.height = canvas.height;
+}
+
+// --- WORLD GENERATION ---
+function generateWorld() {
+    
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+        state.map[y] = [];
+        for (let x = 0; x < WORLD_WIDTH; x++) {
+            // Layer 1: Continents
+            let n1 = Noise.noise(x * 0.03, y * 0.03);
+            // Layer 2: Detail
+            let n2 = Noise.noise(x * 0.1, y * 0.1) * 0.5;
+            
+            let elevation = n1 + n2; // Range roughly 0.0 - 1.5
+
+            let tile = TILES.WATER; // Default Ocean
+
+            if (elevation > 1.1) tile = TILES.MOUNTAIN;
+            else if (elevation > 0.45) tile = TILES.GRASS;
+            else if (elevation > 0.35) tile = TILES.SAND;
+
+            // Rivers: Ridged noise
+            // Find areas where noise is close to 0.5
+            let rVal = Math.abs(Noise.noise(x * 0.04 + 50, y * 0.04 + 50) - 0.5);
+            if (rVal < 0.03 && elevation > 0.3) tile = TILES.WATER;
+
+            // Flora & Resources
+            if (tile === TILES.GRASS) {
+                let veg = Noise.noise(x * 0.15 + 100, y * 0.15 + 100);
+                
+                // Clusters
+                if (veg > 0.7) {
+                     if (Math.random() < 0.5) tile = TILES.TREE;
+                } else if (veg < 0.2) {
+                     // Mineral patch
+                     let res = Math.random();
+                     if (res < 0.05) tile = TILES.CRYSTAL;
+                     else if (res < 0.2) tile = TILES.IRON;
+                     else if (res < 0.5) tile = TILES.ROCK;
+                }
+            }
+            state.map[y][x] = tile;
+        }
+    }
+
+    let placed = false;
+    let attempts = 0;
+    while (!placed && attempts < 2000) {
+        const rx = Math.floor(Math.random() * WORLD_WIDTH);
+        const ry = Math.floor(Math.random() * WORLD_HEIGHT);
+        if (state.map[ry][rx] === TILES.GRASS || state.map[ry][rx] === TILES.SAND) {
+            state.player.x = rx;
+            state.player.y = ry;
+            state.player.isoX = rx;
+            state.player.isoY = ry;
+            state.camera.x = (rx - ry) * (ISO_WIDTH / 2);
+            state.camera.y = (rx + ry) * (ISO_HEIGHT / 2);
+            placed = true;
+        }
+        attempts++;
+    }
+    
+    if(!placed) {
+        state.player.x = 100; state.player.y = 100;
+        state.camera.x = 0; state.camera.y = 0;
+    }
+
+    for (let i = 0; i < 50; i++) spawnEntity();
+}
+
+function spawnEntity() {
+    let placed = false;
+    let attempts = 0;
+    
+    const rand = Math.random();
+    let type = 'slime';
+    let hp = 30;
+    if (rand < 0.05) { type = 'goliath'; hp = 150; } 
+    else if (rand < 0.15) { type = 'stalker'; hp = 40; } 
+    else if (rand < 0.25) { type = 'spitter'; hp = 40; }
+    else if (rand < 0.35) { type = 'swarmer'; hp = 15; }
+
+    while (!placed && attempts < 100) {
+        const rx = Math.floor(Math.random() * WORLD_WIDTH);
+        const ry = Math.floor(Math.random() * WORLD_HEIGHT);
+        if (isWalkable(rx, ry) && (rx !== state.player.x || ry !== state.player.y)) {
+            state.entities.push({
+                type: type,
+                x: rx,
+                y: ry,
+                isoX: rx, isoY: ry, 
+                hp: hp, maxHp: hp,
+                lastMove: 0,
+                id: Math.random()
+            });
+            placed = true;
+        }
+        attempts++;
+    }
+}
+
+// --- INPUT HANDLING ---
+function setupInput() {
+    window.addEventListener('keydown', e => {
+        state.keys[e.code] = true;
+        if (e.key === '1') craftPotion();
+        if (e.key === '2') selectTool('campfire');
+        if (e.key === '3') selectTool('bridge');
+        if (e.key === '4') selectTool('wall');
+        if (e.key === '5') selectTool('turret');
+        if (e.key === '6') craftDrill();
+        if (e.key === '7') craftGun();
+    });
+    window.addEventListener('keyup', e => state.keys[e.code] = false);
+
+    canvas.addEventListener('pointermove', handlePointerMove);
+    canvas.addEventListener('pointerdown', handlePointerDown);
+    
+    document.querySelectorAll('.dpad-btn').forEach(btn => {
+        const key = btn.dataset.key;
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); state.keys[key] = true; }, {passive: false});
+        btn.addEventListener('touchend', (e) => { e.preventDefault(); state.keys[key] = false; }, {passive: false});
+        btn.addEventListener('mousedown', (e) => { e.preventDefault(); state.keys[key] = true; });
+        btn.addEventListener('mouseup', (e) => { e.preventDefault(); state.keys[key] = false; });
+    });
+    
+    const actBtn = document.getElementById('action-btn');
+    actBtn.addEventListener('touchstart', (e) => { e.preventDefault(); state.keys['Space'] = true; interact(); }, {passive: false});
+    actBtn.addEventListener('touchend', (e) => { e.preventDefault(); state.keys['Space'] = false; }, {passive: false});
+}
+
+// --- UI Toggle ---
+window.toggleCraft = function() {
+    const container = document.getElementById('craft-container');
+    const btn = document.getElementById('toggle-craft');
+    container.classList.toggle('collapsed');
+    btn.innerText = container.classList.contains('collapsed') ? '▲' : '▼';
+}
+
+// --- TOOL LOGIC ---
+window.selectTool = function(tool) {
+    if (tool === 'gun' && !state.player.hasGun) return;
+    state.selectedTool = (state.selectedTool === tool) ? null : tool;
+    updateUI();
+};
+
+window.craftPotion = function() {
+    if (state.player.inventory.wood >= 10) {
+        if (state.player.hp >= state.player.maxHp) {
+            log("Health already full.");
+            return;
+        }
+        state.player.inventory.wood -= 10;
+        state.player.hp = Math.min(state.player.hp + 50, state.player.maxHp);
+        log("Used Medkit (+50 HP)");
+        spawnParticles(state.player.x, state.player.y, '#e74c3c', 10);
+        updateUI();
+    } else {
+        log("Need 10 Wood");
+    }
+}
+
+window.craftDrill = function() {
+    if (state.player.hasDrill) return;
+    if (state.player.inventory.iron >= 30 && state.player.inventory.crystal >= 10) {
+        state.player.inventory.iron -= 30;
+        state.player.inventory.crystal -= 10;
+        state.player.hasDrill = true;
+        log("Mining Drill Crafted! (2x Resources)");
+        spawnParticles(state.player.x, state.player.y, '#f1c40f', 20);
+        updateUI();
+    } else {
+        log("Need 30 Iron, 10 Crystal");
+    }
+};
+
+window.craftGun = function() {
+    if (state.player.hasGun) { selectTool('gun'); return; }
+    if (state.player.inventory.iron >= 30 && state.player.inventory.crystal >= 15) {
+        state.player.inventory.iron -= 30;
+        state.player.inventory.crystal -= 15;
+        state.player.hasGun = true;
+        state.selectedTool = 'gun';
+        log("Pulse Rifle Crafted! Tap to shoot.");
+        spawnParticles(state.player.x, state.player.y, '#2f81f7', 15);
+        updateUI();
+    } else {
+        log("Need 30 Iron, 15 Crystal");
+    }
+};
+
+function shoot(originX, originY, targetX, targetY, isTurret = false, isEnemy = false) {
+    let vx, vy;
+    
+    if (targetX !== undefined) {
+        const dx = targetX - originX;
+        const dy = targetY - originY;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        vx = (dx / dist) * (isEnemy ? 4 : 8); 
+        vy = (dy / dist) * (isEnemy ? 4 : 8);
+    } else {
+        vx = state.player.facing.x * 8;
+        vy = state.player.facing.y * 8;
+    }
+
+    state.projectiles.push({
+        x: originX, y: originY,
+        vx: vx, vy: vy,
+        isoX: originX, isoY: originY,
+        life: 1.5,
+        color: isTurret ? '#ff7b72' : (isEnemy ? '#3fb950' : '#2f81f7'),
+        damage: isEnemy ? 10 : 25,
+        isEnemy: isEnemy
+    });
+    
+    if(!isTurret) spawnParticles(originX, originY, isEnemy ? '#3fb950' : '#2f81f7', 3);
+}
+
+function screenToIso(screenX, screenY) {
+    const camOffsetX = canvas.width / 2 - state.camera.x;
+    const camOffsetY = canvas.height / 2 - state.camera.y;
+    const adjX = screenX - camOffsetX;
+    const adjY = screenY - camOffsetY;
+    const mapY = (adjY / ISO_HEIGHT * 2 - adjX / (ISO_WIDTH / 2)) / 2;
+    const mapX = (adjY / ISO_HEIGHT * 2 + adjX / (ISO_WIDTH / 2)) / 2;
+    return { x: Math.floor(mapX), y: Math.floor(mapY) };
+}
+
+function handlePointerMove(e) {
+    const rect = canvas.getBoundingClientRect();
+    const pos = screenToIso(e.clientX - rect.left, e.clientY - rect.top);
+    state.hover.x = pos.x;
+    state.hover.y = pos.y;
+}
+
+function handlePointerDown(e) {
+    const rect = canvas.getBoundingClientRect();
+    const pos = screenToIso(e.clientX - rect.left, e.clientY - rect.top);
+    
+    if (pos.x !== state.player.x || pos.y !== state.player.y) {
+         let dx = 0; let dy = 0;
+         if (pos.x > state.player.x) dx = 1; else if (pos.x < state.player.x) dx = -1;
+         if (pos.y > state.player.y) dy = 1; else if (pos.y < state.player.y) dy = -1;
+         if (dx !== 0 || dy !== 0) state.player.facing = { x: dx, y: dy };
+    }
+
+    if (state.selectedTool === 'gun') {
+        shoot(state.player.x, state.player.y);
+        return;
+    }
+
+    if (state.selectedTool) {
+        tryBuild(pos.x, pos.y);
+        return;
+    }
+
+    if (pos.x > state.player.x) state.keys['ArrowRight'] = true;
+    if (pos.x < state.player.x) state.keys['ArrowLeft'] = true;
+    if (pos.y > state.player.y) state.keys['ArrowDown'] = true;
+    if (pos.y < state.player.y) state.keys['ArrowUp'] = true;
+
+    setTimeout(() => {
+        state.keys['ArrowRight'] = false;
+        state.keys['ArrowLeft'] = false;
+        state.keys['ArrowDown'] = false;
+        state.keys['ArrowUp'] = false;
+    }, 150); 
+
+    interact();
+}
+
+function tryBuild(x, y) {
+    if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return;
+    const dist = Math.abs(x - state.player.x) + Math.abs(y - state.player.y);
+    if (dist > 3) { log("Too far!"); return; }
+
+    const tile = state.map[y][x];
+
+    if (state.selectedTool === 'bridge') {
+        if (tile === TILES.WATER) {
+            if (state.player.inventory.wood >= 5) {
+                state.player.inventory.wood -= 5;
+                state.map[y][x] = TILES.FLOOR;
+                spawnParticles(x, y, COLORS.FLOOR_TOP, 5);
+                log("Built Bridge");
+            } else { log("Need 5 Wood"); }
+        } else { log("Must build on Water"); }
+    } 
+    else if (state.selectedTool === 'wall') {
+        if ([TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile)) {
+            if (state.player.inventory.iron >= 5) {
+                state.player.inventory.iron -= 5;
+                state.map[y][x] = TILES.WALL;
+                state.plasmaWalls.push({x, y});
+                spawnParticles(x, y, COLORS.WALL_TOP, 8);
+                log("Plasma Wall Active");
+            } else { log("Need 5 Iron"); }
+        } else { log("Invalid location"); }
+    }
+    else if (state.selectedTool === 'campfire') {
+        if ([TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile)) {
+            if (state.player.inventory.wood >= 10 && state.player.inventory.stone >= 5) {
+                state.player.inventory.wood -= 10;
+                state.player.inventory.stone -= 5;
+                state.map[y][x] = TILES.CAMPFIRE;
+                state.campfires.push({x, y});
+                spawnParticles(x, y, COLORS.FIRE_TOP, 8);
+                log("Campfire lit!");
+            } else { log("Need 10W 5S"); }
+        } else { log("Invalid location"); }
+    }
+    else if (state.selectedTool === 'turret') {
+        if ([TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile)) {
+            if (state.player.inventory.iron >= 20 && state.player.inventory.crystal >= 10) {
+                state.player.inventory.iron -= 20;
+                state.player.inventory.crystal -= 10;
+                state.map[y][x] = TILES.TURRET;
+                state.turrets.push({x, y, lastShot: 0});
+                spawnParticles(x, y, COLORS.TURRET_TOP, 10);
+                log("Sentry Deployed!");
+            } else { log("Need 20I 10C"); }
+        } else { log("Invalid location"); }
+    }
+    updateUI();
+}
+
+// --- LOGIC ---
+function update(dt) {
+    const now = Date.now();
+    const moveDist = Math.abs(state.player.x - state.player.isoX) + Math.abs(state.player.y - state.player.isoY);
+    state.player.moving = moveDist > 0.05;
+    
+    state.gameTime += dt * 1000;
+    if (state.gameTime > DAY_LENGTH) {
+        state.gameTime = 0;
+        state.dayCount++;
+        log(`Day ${state.dayCount} Begins!`);
+        for(let i=0; i<6; i++) spawnEntity();
+    }
+    
+    // Campfire Healing
+    if (now % 200 < 20) { 
+        let nearFire = false;
+        for (let fire of state.campfires) {
+            if (Math.abs(state.player.x - fire.x) <= 3 && Math.abs(state.player.y - fire.y) <= 3) {
+                nearFire = true; 
+                break;
+            }
+        }
+        
+        // Day Cycle & Hypothermia
+        const cycle = state.gameTime / DAY_LENGTH;
+        const isNight = cycle > 0.75 || cycle < 0.25;
+
+        if (isNight && !nearFire) {
+            if (now % 1000 < 50) damagePlayer(1); // Freezing Damage
+            document.getElementById('cold-overlay').style.opacity = 0.5;
+        } else {
+            // Healing near fire
+            if (nearFire && state.player.hp < state.player.maxHp && now % 200 < 20) {
+                 state.player.hp = Math.min(state.player.hp + 1, state.player.maxHp);
+                 updateUI();
+            }
+            document.getElementById('cold-overlay').style.opacity = 0;
+        }
+    }
+
+    // Turret Logic
+    state.turrets.forEach(turret => {
+        if (now - turret.lastShot > 1000) {
+            let closest = null;
+            let minDist = 7; 
+            for (let ent of state.entities) {
+                const dist = Math.abs(ent.x - turret.x) + Math.abs(ent.y - turret.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    closest = ent;
+                }
+            }
+            if (closest) {
+                shoot(turret.x, turret.y, closest.x, closest.y, true);
+                turret.lastShot = now;
+            }
+        }
+    });
+
+    // Player Move
+    if (now - state.player.lastMoveTime > 150) { 
+        let dx = 0, dy = 0;
+        if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
+        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
+        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dx = -1;
+        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
+
+        if (dx !== 0 || dy !== 0) {
+            const targetX = state.player.x + dx;
+            const targetY = state.player.y + dy;
+            state.player.facing = { x: dx, y: dy };
+
+            if (isWalkable(targetX, targetY)) {
+                const enemy = getEntityAt(targetX, targetY);
+                if (enemy) attackEntity(enemy);
+                else {
+                    state.player.x = targetX;
+                    state.player.y = targetY;
+                }
+                state.player.lastMoveTime = now;
+            } else {
+                interactWithTile(targetX, targetY);
+                state.player.lastMoveTime = now + 150;
+            }
+        }
+    }
+    
+    // Projectiles
+    for(let i=state.projectiles.length-1; i>=0; i--) {
+        const p = state.projectiles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.isoX = p.x;
+        p.isoY = p.y;
+        
+        const rX = Math.round(p.x);
+        const rY = Math.round(p.y);
+        
+        if (rX < 0 || rX >= WORLD_WIDTH || rY < 0 || rY >= WORLD_HEIGHT || state.map[rY][rX] === TILES.WALL || state.map[rY][rX] === TILES.ROCK || state.map[rY][rX] === TILES.MOUNTAIN) {
+            spawnParticles(p.x, p.y, p.color || '#ffff00', 3);
+            state.projectiles.splice(i, 1);
+            continue;
+        }
+
+        if (p.isEnemy) {
+            const distP = Math.abs(p.x - state.player.x) + Math.abs(p.y - state.player.y);
+            if (distP < 0.8) {
+                damagePlayer(p.damage);
+                state.projectiles.splice(i, 1);
+                continue;
+            }
+        } else {
+            const hitEnt = state.entities.find(e => Math.abs(e.x - p.x) < 0.8 && Math.abs(e.y - p.y) < 0.8);
+            if (hitEnt) {
+                hitEnt.hp -= p.damage || 25;
+                spawnParticles(hitEnt.x, hitEnt.y, '#ff00ff', 5);
+                if (hitEnt.hp <= 0) {
+                    log(`${hitEnt.type.toUpperCase()} terminated!`);
+                    gainXp(20);
+                }
+                state.projectiles.splice(i, 1);
+                continue;
+            }
+        }
+
+        if (p.life <= 0) state.projectiles.splice(i, 1);
+    }
+    
+    if (state.keys['Space']) interact();
+
+    // Lerp
+    const lerpSpeed = 15 * dt;
+    state.player.isoX += (state.player.x - state.player.isoX) * lerpSpeed;
+    state.player.isoY += (state.player.y - state.player.isoY) * lerpSpeed;
+
+    state.entities.forEach(ent => {
+        if (ent.hp <= 0) return;
+        
+        ent.isoX += (ent.x - ent.isoX) * lerpSpeed;
+        ent.isoY += (ent.y - ent.isoY) * lerpSpeed;
+
+        // Plasma Wall Damage
+        if (now % 1000 < 50) { 
+            for(let wall of state.plasmaWalls) {
+                if (Math.abs(ent.x - wall.x) <= 1 && Math.abs(ent.y - wall.y) <= 1) {
+                     ent.hp -= 5;
+                     spawnParticles(ent.x, ent.y, '#00ffff', 2);
+                }
+            }
+        }
+
+        const distToPlayer = Math.abs(ent.x - state.player.x) + Math.abs(ent.y - state.player.y);
+        const isAggro = distToPlayer < 8; 
+        
+        let moveDelay = isAggro ? 600 : 1000;
+        if (ent.type === 'beetle') moveDelay = 1500;
+        if (ent.type === 'spitter') moveDelay = 1200;
+        if (ent.type === 'swarmer' || ent.type === 'stalker') moveDelay = 400; // Fast
+
+        if (now - ent.lastMove > moveDelay) {
+            
+            if (ent.type === 'spitter' && isAggro && Math.random() < 0.4) {
+                shoot(ent.x, ent.y, state.player.x, state.player.y, false, true);
+                ent.lastMove = now;
+                return;
+            }
+
+            let dx = 0, dy = 0;
+            if (isAggro) {
+                if (ent.x < state.player.x) dx = 1; else if (ent.x > state.player.x) dx = -1;
+                if (ent.y < state.player.y) dy = 1; else if (ent.y > state.player.y) dy = -1;
+            } else {
+                dx = Math.floor(Math.random() * 3) - 1;
+                dy = Math.floor(Math.random() * 3) - 1;
+            }
+
+            const tx = ent.x + dx;
+            const ty = ent.y + dy;
+            
+            if (tx === state.player.x && ty === state.player.y) {
+                damagePlayer(ent.type === 'goliath' ? 20 : 5);
+                ent.lastMove = now; 
+            } else if (isWalkable(tx, ty)) {
+                ent.x = tx;
+                ent.y = ty;
+                ent.lastMove = now;
+            } else {
+                ent.lastMove = now; 
+            }
+        }
+    });
+    
+    for(let i = state.entities.length - 1; i >= 0; i--) {
+        if(state.entities[i].hp <= 0) state.entities.splice(i, 1);
+    }
+    
+    // Camera
+    const pScreenX = (state.player.isoX - state.player.isoY) * (ISO_WIDTH / 2);
+    const pScreenY = (state.player.isoX + state.player.isoY) * (ISO_HEIGHT / 2);
+    const camLerp = 5 * dt;
+    state.camera.x += (pScreenX - state.camera.x) * camLerp;
+    state.camera.y += (pScreenY - state.camera.y) * camLerp;
+    
+    for(let i=state.particles.length-1; i>=0; i--) {
+        state.particles[i].life -= dt * 2;
+        state.particles[i].x += state.particles[i].vx;
+        state.particles[i].y += state.particles[i].vy;
+        state.particles[i].z += state.particles[i].vz;
+        state.particles[i].vz -= 10 * dt; 
+        if(state.particles[i].z < 0) { state.particles[i].z = 0; state.particles[i].vz *= -0.5; }
+        if(state.particles[i].life <= 0) state.particles.splice(i, 1);
+    }
+}
+
+function isWalkable(x, y) {
+    if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return false;
+    const tile = state.map[y][x];
+    return [TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile);
+}
+
+function getEntityAt(x, y) {
+    return state.entities.find(e => e.x === x && e.y === y && e.hp > 0);
+}
+
+function interact() {
+    if (state.selectedTool === 'gun') {
+        shoot(state.player.x, state.player.y);
+        return;
+    }
+
+    const tx = state.player.x + state.player.facing.x;
+    const ty = state.player.y + state.player.facing.y;
+    interactWithTile(tx, ty);
+}
+
+function interactWithTile(x, y) {
+    if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return;
+    const tile = state.map[y][x];
+    const yieldMult = state.player.hasDrill ? 2 : 1;
+    
+    if (tile === TILES.TREE) {
+        state.player.inventory.wood += 1 * yieldMult;
+        spawnParticles(x, y, COLORS.TREE_TRUNK, 5);
+        state.map[y][x] = TILES.GRASS;
+        log(`+${1*yieldMult} Wood`);
+        gainXp(5);
+    } else if (tile === TILES.ROCK) {
+        state.player.inventory.stone += 1 * yieldMult;
+        spawnParticles(x, y, COLORS.ROCK, 5);
+        state.map[y][x] = TILES.GRASS;
+        log(`+${1*yieldMult} Stone`);
+        gainXp(5);
+    } else if (tile === TILES.IRON) {
+        state.player.inventory.iron += 1 * yieldMult;
+        spawnParticles(x, y, COLORS.IRON, 5);
+        state.map[y][x] = TILES.GRASS;
+        log(`+${1*yieldMult} Iron`);
+        gainXp(10);
+    } else if (tile === TILES.CRYSTAL) {
+        state.player.inventory.crystal += 1 * yieldMult;
+        spawnParticles(x, y, COLORS.CRYSTAL, 8);
+        state.map[y][x] = TILES.GRASS;
+        log(`+${1*yieldMult} Crystal`);
+        gainXp(20);
+    }
+    updateUI();
+}
+
+function attackEntity(ent) {
+    ent.hp -= 10;
+    spawnParticles(ent.x, ent.y, '#ff0000', 8);
+    log(`Punch! -10 HP`);
+    if (ent.hp <= 0) {
+        log(`${ent.type.toUpperCase()} terminated!`);
+        gainXp(20);
+    }
+}
+
+function damagePlayer(amount) {
+    state.player.hp -= amount;
+    spawnParticles(state.player.x, state.player.y, '#ff0000', 5);
+    updateUI();
+    if (state.player.hp <= 0) {
+        state.player.hp = 100;
+        state.player.x = 50; state.player.y = 50; 
+        log("CRITICAL FAILURE. Respawning clone...");
+    }
+}
+
+function gainXp(amount) {
+    state.player.xp += amount;
+    if (state.player.xp >= state.player.maxXp) {
+        state.player.level++;
+        state.player.xp = 0;
+        state.player.maxXp = Math.floor(state.player.maxXp * 1.5);
+        state.player.maxHp += 10;
+        state.player.hp = state.player.maxHp;
+        log("LEVEL UP! Capacity increased.");
+        spawnParticles(state.player.x, state.player.y, '#2f81f7', 10);
+    }
+    updateUI();
+}
+
+function spawnParticles(tileX, tileY, color, count) {
+    const cx = (tileX - tileY) * (ISO_WIDTH / 2);
+    const cy = (tileX + tileY) * (ISO_HEIGHT / 2);
+    for(let i=0; i<count; i++) {
+        state.particles.push({
+            x: cx, y: cy, z: 10,
+            vx: (Math.random() - 0.5) * 3,
+            vy: (Math.random() - 0.5) * 3,
+            vz: Math.random() * 4 + 2,
+            life: 1.0,
+            color: color,
+            size: Math.random() * 3 + 2
+        });
+    }
+}
+
+// --- RENDER ---
+function drawBlock(x, y, z, colorTop, colorSide, height) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2) - z;
+    
+    ctx.fillStyle = colorTop;
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - height);
+    ctx.lineTo(isoX + ISO_WIDTH / 2, isoY - ISO_HEIGHT / 2 - height);
+    ctx.lineTo(isoX, isoY - ISO_HEIGHT - height);
+    ctx.lineTo(isoX - ISO_WIDTH / 2, isoY - ISO_HEIGHT / 2 - height);
+    ctx.fill();
+
+    if (height > 0) {
+        ctx.fillStyle = (colorSide.startsWith('rgba')) ? colorSide : (SHADOWS[colorSide + '_DARK'] || adjustColor(colorSide, -20));
+        ctx.beginPath();
+        ctx.moveTo(isoX, isoY - height);
+        ctx.lineTo(isoX + ISO_WIDTH / 2, isoY - ISO_HEIGHT / 2 - height);
+        ctx.lineTo(isoX + ISO_WIDTH / 2, isoY - ISO_HEIGHT / 2);
+        ctx.lineTo(isoX, isoY);
+        ctx.fill();
+        
+        ctx.fillStyle = (colorSide.startsWith('rgba')) ? colorSide : (SHADOWS[colorSide + '_DARKER'] || adjustColor(colorSide, -40));
+        ctx.beginPath();
+        ctx.moveTo(isoX, isoY - height);
+        ctx.lineTo(isoX - ISO_WIDTH / 2, isoY - ISO_HEIGHT / 2 - height);
+        ctx.lineTo(isoX - ISO_WIDTH / 2, isoY - ISO_HEIGHT / 2);
+        ctx.lineTo(isoX, isoY);
+        ctx.fill();
+    }
+}
+
+function drawTree(x, y) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+    const hash = getHash(x, y);
+    const type = Math.floor(hash * 3);
+    const scale = 0.7 + hash * 0.8;
+    
+    // Trunk
+    ctx.fillStyle = COLORS.TREE_TRUNK;
+    ctx.fillRect(isoX - 3 * scale, isoY - 20 * scale, 6 * scale, 20 * scale);
+    
+    if (type === 0) { // Cluster Oak (Pink)
+        ctx.fillStyle = COLORS.TREE_ALIEN;
+        ctx.beginPath(); ctx.arc(isoX, isoY - 30 * scale, 12 * scale, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(isoX - 8 * scale, isoY - 25 * scale, 10 * scale, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(isoX + 8 * scale, isoY - 25 * scale, 10 * scale, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#ff7979'; // Highlight
+        ctx.beginPath(); ctx.arc(isoX - 4 * scale, isoY - 35 * scale, 5 * scale, 0, Math.PI*2); ctx.fill();
+    } else if (type === 1) { // Spire Pine (Teal)
+        ctx.fillStyle = '#1abc9c';
+        ctx.beginPath();
+        ctx.moveTo(isoX - 10 * scale, isoY - 15 * scale);
+        ctx.lineTo(isoX + 10 * scale, isoY - 15 * scale);
+        ctx.lineTo(isoX, isoY - 50 * scale);
+        ctx.fill();
+        // Glow
+        ctx.fillStyle = '#a3cb38';
+        ctx.fillRect(isoX - 1, isoY - 45 * scale, 2, 10);
+    } else { // Bulb Tree (Orange)
+         ctx.fillStyle = '#e67e22';
+         ctx.beginPath(); ctx.arc(isoX, isoY - 35 * scale, 10 * scale, 0, Math.PI*2); ctx.fill();
+         // Ring
+         ctx.strokeStyle = '#f1c40f';
+         ctx.lineWidth = 2;
+         ctx.beginPath(); ctx.ellipse(isoX, isoY - 35 * scale, 14 * scale, 4 * scale, 0.2, 0, Math.PI*2); ctx.stroke();
+    }
+}
+
+function drawRock(x, y, type) {
+    const hash = getHash(x, y);
+    const size = 1.0 + hash * 0.8;
+    
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+    const color = type === 'iron' ? COLORS.IRON : COLORS.ROCK;
+    const side = type === 'iron' ? '#a01b2a' : COLORS.ROCK_SIDE;
+    
+    // Irregular shape
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - 20 * size);
+    ctx.lineTo(isoX + 12 * size, isoY - 8 * size);
+    ctx.lineTo(isoX + 6 * size, isoY);
+    ctx.lineTo(isoX - 6 * size, isoY);
+    ctx.lineTo(isoX - 12 * size, isoY - 8 * size);
+    ctx.fill();
+    
+    ctx.fillStyle = side;
+    ctx.beginPath();
+    ctx.moveTo(isoX + 12 * size, isoY - 8 * size);
+    ctx.lineTo(isoX + 6 * size, isoY);
+    ctx.lineTo(isoX - 6 * size, isoY);
+    ctx.lineTo(isoX - 12 * size, isoY - 8 * size);
+    ctx.lineTo(isoX, isoY - 2 * size); 
+    ctx.fill();
+}
+
+function drawCrystal(x, y) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+    const hash = getHash(x, y);
+    
+    const bob = Math.sin(Date.now() / 400 + x) * 3;
+    const height = 25 + hash * 15;
+    
+    ctx.fillStyle = COLORS.CRYSTAL;
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - height + bob);
+    ctx.lineTo(isoX + 6, isoY - (height/2) + bob);
+    ctx.lineTo(isoX, isoY - 5 + bob);
+    ctx.lineTo(isoX - 6, isoY - (height/2) + bob);
+    ctx.fill();
+    
+    ctx.fillStyle = "white";
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - height + bob);
+    ctx.lineTo(isoX + 2, isoY - (height/1.5) + bob);
+    ctx.lineTo(isoX, isoY - (height/1.2) + bob);
+    ctx.fill();
+    ctx.globalAlpha = 1.0;
+}
+
+function drawHuman(screenX, screenY) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(screenX, screenY - ISO_HEIGHT/2, 8, 4, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    const y = screenY - ISO_HEIGHT/2;
+    const walkTime = state.player.moving ? Date.now() / 150 : 0;
+    
+    // Improved Walk Cycle: Legs oscillate back and forth
+    const legL = Math.sin(walkTime) * 6;
+    const legR = Math.sin(walkTime + Math.PI) * 6;
+    const bounce = Math.abs(Math.sin(walkTime * 2)) * 1.5;
+
+    const suitMain = '#f0f6fc';
+    const suitDark = '#8b949e';
+
+    const hipY = y - 14 - bounce;
+
+    // Draw Right Leg (Back)
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = suitMain;
+    ctx.lineCap = 'round';
+    
+    // Knee logic
+    const kneeY = hipY + 8;
+    
+    // Right
+    ctx.beginPath();
+    ctx.moveTo(screenX + 2, hipY);
+    ctx.lineTo(screenX + 2 + (legR * 0.5), kneeY);
+    ctx.lineTo(screenX + 2 + legR, y);
+    ctx.stroke();
+
+    // Left
+    ctx.beginPath();
+    ctx.moveTo(screenX - 2, hipY);
+    ctx.lineTo(screenX - 2 + (legL * 0.5), kneeY);
+    ctx.lineTo(screenX - 2 + legL, y);
+    ctx.stroke();
+
+    ctx.lineWidth = 1;
+
+    // Torso
+    ctx.fillStyle = suitMain; 
+    ctx.fillRect(screenX - 7, hipY - 14, 14, 14);
+    ctx.fillStyle = suitDark;
+    ctx.fillRect(screenX - 3, hipY - 12, 6, 6);
+
+    // Backpack
+    ctx.fillStyle = '#b1bac4';
+    if(state.player.facing.y < 0) { 
+        ctx.fillRect(screenX - 6, hipY - 14, 12, 10);
+    }
+
+    // Arms
+    const shoulderY = hipY - 12;
+    const armL_Rot = Math.sin(walkTime + Math.PI) * 0.6;
+    const armR_Rot = Math.sin(walkTime) * 0.6;
+
+    // Left Arm
+    ctx.save();
+    ctx.translate(screenX - 9, shoulderY + 2);
+    ctx.rotate(armL_Rot);
+    ctx.fillStyle = suitMain;
+    ctx.fillRect(-1.5, 0, 3, 10);
+    ctx.restore();
+    
+    // Right Arm
+    if (state.selectedTool !== 'gun') {
+        ctx.save();
+        ctx.translate(screenX + 7, shoulderY + 2);
+        ctx.rotate(armR_Rot);
+        ctx.fillStyle = suitMain;
+        ctx.fillRect(-1.5, 0, 3, 10);
+        ctx.restore();
+    }
+
+    // Head
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(screenX, shoulderY - 4, 7, 0, Math.PI*2);
+    ctx.fill();
+    // Visor
+    ctx.fillStyle = '#d29922';
+    const faceDir = state.player.facing.x * 2;
+    ctx.beginPath();
+    ctx.ellipse(screenX + faceDir, shoulderY - 4, 5, 3, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    // Weapon
+    if (state.selectedTool === 'gun') {
+         ctx.save();
+         ctx.translate(screenX + 9, shoulderY + 6);
+         ctx.rotate(armR_Rot); 
+         ctx.fillStyle = '#c9d1d9'; 
+         ctx.fillRect(0, -2, 10, 4);
+         ctx.fillStyle = '#58a6ff'; 
+         ctx.fillRect(2, -1, 6, 2);
+         ctx.restore();
+    }
+}
+
+function drawAlien(screenX, screenY, ent) {
+    const y = screenY - ISO_HEIGHT/2;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(screenX, y, 14, 7, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    const pulse = Math.sin(Date.now() / 200 + ent.id) * 2;
+
+    if (ent.type === 'slime') {
+        ctx.fillStyle = '#8e44ad'; 
+        ctx.beginPath();
+        ctx.ellipse(screenX, y - 10 + pulse, 12 + pulse, 10 - pulse, 0, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = '#2ecc71';
+        ctx.beginPath();
+        ctx.arc(screenX, y - 10 + pulse, 4, 0, Math.PI*2);
+        ctx.fill();
+    } else if (ent.type === 'spitter') {
+        ctx.fillStyle = '#3fb950';
+        ctx.fillRect(screenX - 6, y - 25, 12, 25);
+        ctx.fillStyle = '#d29922';
+        ctx.beginPath();
+        ctx.arc(screenX, y - 25, 8, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = 'black';
+        ctx.beginPath();
+        ctx.arc(screenX, y - 25, 3, 0, Math.PI*2);
+        ctx.fill();
+    } else if (ent.type === 'beetle') {
+        ctx.fillStyle = '#545d68'; 
+        ctx.beginPath();
+        ctx.arc(screenX, y - 8, 14, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#2d333b';
+        ctx.fillRect(screenX - 14, y - 8, 28, 8);
+        ctx.strokeStyle = '#545d68';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(screenX - 10, y - 5); ctx.lineTo(screenX - 18, y + 5);
+        ctx.moveTo(screenX + 10, y - 5); ctx.lineTo(screenX + 18, y + 5);
+        ctx.stroke();
+    } else if (ent.type === 'stalker') {
+        ctx.fillStyle = '#17c0eb'; 
+        ctx.beginPath();
+        ctx.moveTo(screenX, y - 30 + pulse);
+        ctx.lineTo(screenX + 8, y);
+        ctx.lineTo(screenX - 8, y);
+        ctx.fill();
+        ctx.fillStyle = 'black';
+        ctx.fillRect(screenX - 2, y - 20 + pulse, 4, 4); 
+    } else if (ent.type === 'goliath') {
+        const bounce = Math.abs(Math.sin(Date.now() / 800)) * 2;
+        ctx.fillStyle = '#4a154b'; 
+        ctx.fillRect(screenX - 15, y - 35 - bounce, 30, 35);
+        ctx.fillStyle = '#e056fd'; 
+        ctx.fillRect(screenX - 10, y - 25 - bounce, 6, 6);
+        ctx.fillRect(screenX + 4, y - 25 - bounce, 6, 6);
+    } else if (ent.type === 'swarmer') {
+        ctx.fillStyle = '#e1b12c'; 
+        ctx.beginPath();
+        ctx.arc(screenX, y - 8 + pulse, 6, 0, Math.PI*2);
+        ctx.fill();
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#0d1117';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    
+    if(isNaN(state.camera.x)) state.camera.x = 0;
+    if(isNaN(state.camera.y)) state.camera.y = 0;
+
+    const camX = Math.floor(cx - state.camera.x);
+    const camY = Math.floor(cy - state.camera.y);
+
+    ctx.save();
+    ctx.translate(camX, camY);
+
+    const tl = screenToIso(0, 0);
+    const tr = screenToIso(canvas.width, 0);
+    const bl = screenToIso(0, canvas.height);
+    const br = screenToIso(canvas.width, canvas.height);
+    let minX = Math.max(0, Math.min(tl.x, tr.x, bl.x, br.x) - 2);
+    let maxX = Math.min(WORLD_WIDTH, Math.max(tl.x, tr.x, bl.x, br.x) + 2);
+    let minY = Math.max(0, Math.min(tl.y, tr.y, bl.y, br.y) - 2);
+    let maxY = Math.min(WORLD_HEIGHT, Math.max(tl.y, tr.y, bl.y, br.y) + 2);
+    
+    if(isNaN(minX)) { minX=0; maxX=WORLD_WIDTH; minY=0; maxY=WORLD_HEIGHT; }
+
+    for (let y = minY; y < maxY; y++) {
+        for (let x = minX; x < maxX; x++) {
+            const tile = state.map[y][x];
+            
+            if (tile === TILES.WATER) drawBlock(x, y, -5, COLORS.WATER_TOP, COLORS.WATER_SIDE, 0);
+            else if (tile === TILES.SAND) drawBlock(x, y, 0, COLORS.SAND_TOP, COLORS.SAND_SIDE, 4);
+            else if (tile === TILES.FLOOR) drawBlock(x, y, 0, COLORS.FLOOR_TOP, COLORS.FLOOR_SIDE, 4);
+            else if (tile === TILES.MOUNTAIN) drawBlock(x, y, 0, COLORS.MOUNTAIN_TOP, COLORS.MOUNTAIN_SIDE, 24);
+            else drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
+            
+            if (x === state.hover.x && y === state.hover.y) {
+                let color = 'rgba(255,255,255,0.1)';
+                if (state.selectedTool) color = 'rgba(47, 129, 247, 0.4)';
+                drawBlock(x, y, 0, color, 'transparent', 0);
+            }
+
+            if (tile === TILES.TREE) drawTree(x, y);
+            else if (tile === TILES.ROCK) drawRock(x, y, 'stone');
+            else if (tile === TILES.IRON) drawRock(x, y, 'iron');
+            else if (tile === TILES.CRYSTAL) drawCrystal(x, y);
+            else if (tile === TILES.WALL) {
+                const wallPulse = (Math.sin(Date.now() / 200 + x * 0.5) + 1) / 2 * 0.4 + 0.4;
+                ctx.globalAlpha = wallPulse;
+                drawBlock(x, y, 0, COLORS.WALL_TOP, COLORS.WALL_SIDE, 30);
+                ctx.globalAlpha = 1.0;
+                
+                const isoX = (x - y) * (ISO_WIDTH / 2);
+                const isoY = (x + y) * (ISO_HEIGHT / 2) - 15;
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(isoX, isoY - 10);
+                ctx.lineTo(isoX, isoY + 10);
+                ctx.stroke();
+            }
+            else if (tile === TILES.CAMPFIRE) {
+                drawBlock(x, y, 0, '#555', '#333', 5); 
+                const flicker = Math.random() * 5;
+                drawBlock(x, y, 5, COLORS.FIRE_TOP, COLORS.FIRE_SIDE, 10 + flicker);
+            } else if (tile === TILES.TURRET) {
+                drawBlock(x, y, 0, '#2c3e50', '#1a252f', 8);
+                const isoX = (x - y) * (ISO_WIDTH / 2);
+                const isoY = (x + y) * (ISO_HEIGHT / 2) - 8;
+                ctx.fillStyle = COLORS.TURRET_TOP;
+                ctx.beginPath();
+                ctx.arc(isoX, isoY - 6, 8, Math.PI, 0); 
+                ctx.lineTo(isoX + 8, isoY);
+                ctx.lineTo(isoX - 8, isoY);
+                ctx.fill();
+                ctx.fillStyle = '#34495e'; 
+                ctx.fillRect(isoX + 4, isoY - 10, 14, 3); 
+                ctx.fillRect(isoX + 4, isoY - 6, 14, 3);  
+                ctx.fillStyle = '#da3633'; 
+                ctx.beginPath();
+                ctx.arc(isoX, isoY - 8, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
+    const renderList = [];
+    state.entities.forEach(ent => renderList.push({ type: 'ent', obj: ent, depth: ent.isoX + ent.isoY }));
+    renderList.push({ type: 'player', obj: state.player, depth: state.player.isoX + state.player.isoY });
+    state.projectiles.forEach(p => renderList.push({ type: 'proj', obj: p, depth: p.isoX + p.isoY }));
+
+    renderList.sort((a, b) => a.depth - b.depth);
+    renderList.forEach(item => {
+        const screenX = (item.obj.isoX - item.obj.isoY) * (ISO_WIDTH / 2);
+        const screenY = (item.obj.isoX + item.obj.isoY) * (ISO_HEIGHT / 2);
+        
+        if (item.type === 'player') drawHuman(screenX, screenY);
+        else if (item.type === 'ent') drawAlien(screenX, screenY, item.obj);
+        else if (item.type === 'proj') {
+            ctx.fillStyle = item.obj.color || '#00ffff';
+            ctx.beginPath();
+            ctx.arc(screenX, screenY - 15, 3, 0, Math.PI*2);
+            ctx.fill();
+        }
+    });
+
+    state.particles.forEach(p => {
+        const screenX = p.x;
+        const screenY = p.y - p.z; 
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.fillRect(screenX, screenY, p.size, p.size);
+        ctx.globalAlpha = 1.0;
+    });
+
+    ctx.restore();
+
+    const cycle = state.gameTime / DAY_LENGTH;
+    let darkness = 0;
+    if (cycle > 0.6 && cycle < 0.8) darkness = (cycle - 0.6) * 3; 
+    else if (cycle >= 0.8 || cycle < 0.2) darkness = 0.7; 
+    else if (cycle >= 0.2 && cycle < 0.4) darkness = 0.7 - (cycle - 0.2) * 3; 
+
+    if (darkness > 0) {
+        lightCtx.clearRect(0, 0, canvas.width, canvas.height);
+        lightCtx.globalCompositeOperation = 'source-over';
+        lightCtx.fillStyle = `rgba(3, 7, 18, ${darkness})`;
+        lightCtx.fillRect(0, 0, canvas.width, canvas.height);
+        lightCtx.globalCompositeOperation = 'destination-out';
+        
+        drawLight(lightCtx, cx, cy, 150);
+        state.campfires.forEach(fire => {
+            const pos = isoToScreen(fire.x, fire.y, cx, cy, state.camera);
+            if (pos.x > -100 && pos.x < canvas.width + 100 && pos.y > -100 && pos.y < canvas.height + 100) {
+                drawLight(lightCtx, pos.x, pos.y - 15, 220 + Math.random() * 10);
+            }
+        });
+        
+        state.projectiles.forEach(p => {
+            const pos = isoToScreen(p.x, p.y, cx, cy, state.camera);
+            drawLight(lightCtx, pos.x, pos.y - 15, 60);
+        });
+        
+        state.plasmaWalls.forEach(w => {
+            const pos = isoToScreen(w.x, w.y, cx, cy, state.camera);
+            if (pos.x > -100 && pos.x < canvas.width + 100 && pos.y > -100 && pos.y < canvas.height + 100) {
+                drawLight(lightCtx, pos.x, pos.y - 20, 100);
+            }
+        });
+
+        for (let y = minY; y < maxY; y++) {
+            for (let x = minX; x < maxX; x++) {
+                if (state.map[y] && state.map[y][x] === TILES.CRYSTAL) {
+                    const pos = isoToScreen(x, y, cx, cy, state.camera);
+                    drawLight(lightCtx, pos.x, pos.y - 10, 40);
+                }
+            }
+        }
+
+        ctx.drawImage(lightCanvas, 0, 0);
+        
+        const timeStr = cycle > 0.25 && cycle < 0.75 ? "SOL" : "NIGHT";
+        document.getElementById('time-display').innerText = `Cycle ${state.dayCount} - ${timeStr}`;
+    } else {
+        document.getElementById('time-display').innerText = `Cycle ${state.dayCount} - SOL`;
+    }
+}
+
+function drawLight(ctx, x, y, radius) {
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function isoToScreen(x, y, cx, cy, cam) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+    return {
+        x: cx + isoX - cam.x,
+        y: cy + isoY - cam.y
+    };
+}
+
+function log(msg) {
+    const panel = document.getElementById('log-panel');
+    if (!panel) return;
+    const div = document.createElement('div');
+    div.className = 'log-entry';
+    div.innerText = `> ${msg}`;
+    panel.appendChild(div);
+    setTimeout(() => {
+        div.classList.add('fade-out');
+        setTimeout(() => { if(div.parentElement) panel.removeChild(div); }, 1000);
+    }, 4000);
+}
+
+function updateUI() {
+    document.getElementById('hp-text').innerText = `${Math.floor(state.player.hp)}`;
+    document.getElementById('hp-bar').style.width = `${(state.player.hp/state.player.maxHp)*100}%`;
+    document.getElementById('lvl-text').innerText = `Lvl ${state.player.level}`;
+    document.getElementById('xp-bar').style.width = `${(state.player.xp/state.player.maxXp)*100}%`;
+    document.getElementById('wood-count').innerText = state.player.inventory.wood;
+    document.getElementById('stone-count').innerText = state.player.inventory.stone;
+    document.getElementById('iron-count').innerText = state.player.inventory.iron;
+    document.getElementById('crystal-count').innerText = state.player.inventory.crystal;
+    
+    document.getElementById('btn-campfire').classList.toggle('active', state.selectedTool === 'campfire');
+    document.getElementById('btn-bridge').classList.toggle('active', state.selectedTool === 'bridge');
+    document.getElementById('btn-wall').classList.toggle('active', state.selectedTool === 'wall');
+    document.getElementById('btn-gun').classList.toggle('active', state.selectedTool === 'gun');
+    document.getElementById('btn-turret').classList.toggle('active', state.selectedTool === 'turret');
+    
+    const drillBtn = document.getElementById('btn-drill');
+    if (state.player.hasDrill) {
+        drillBtn.classList.add('disabled');
+        drillBtn.querySelector('.craft-name').innerText = "Drill MK1";
+        drillBtn.querySelector('.craft-cost').innerText = "Active";
+    }
+    
+    const gunBtn = document.getElementById('btn-gun');
+    if (state.player.hasGun) {
+         gunBtn.querySelector('.craft-cost').innerText = "Equip";
+    }
+}
+
+function gameLoop(timestamp) {
+    try {
+        if (!state.lastTime) state.lastTime = timestamp; 
+        
+        let dt = (timestamp - state.lastTime) / 1000;
+        state.lastTime = timestamp;
+        
+        if (dt < 0) dt = 0;
+        if (dt > 0.1) dt = 0.1; 
+        
+        update(dt);
+        draw();
+        requestAnimationFrame(gameLoop);
+    } catch(e) {
+        console.error(e);
+        requestAnimationFrame(gameLoop);
+    }
+}
+
+init();
+
+</script>
+</body>
+</html>
