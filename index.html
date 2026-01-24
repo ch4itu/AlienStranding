@@ -142,6 +142,27 @@
             max-width: 300px;
             pointer-events: none;
         }
+        #objective-panel {
+            margin-top: 8px;
+            font-size: 12px;
+            color: #e6edf3;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        #objective-label {
+            color: #79c0ff;
+            font-weight: bold;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+        #streak-text {
+            font-size: 12px;
+            color: #f2cc60;
+            font-weight: bold;
+        }
         .log-entry {
             background: rgba(13, 17, 23, 0.8);
             border-left: 3px solid #2f81f7;
@@ -248,6 +269,12 @@
             <span class="stat-icon">⭐</span>
             <span id="lvl-text">Lvl 1</span>
             <div class="bar-container"><div id="xp-bar" class="bar-fill xp-fill" style="width: 0%"></div></div>
+        </div>
+
+        <div id="objective-panel">
+            <span id="objective-label">Objective</span>
+            <span id="objective-text">Gather 10 Wood</span>
+            <span id="streak-text">Streak x0</span>
         </div>
         
         <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
@@ -455,6 +482,8 @@ const state = {
         facing: { x: 0, y: 1 },
         hasGun: false,
         hasDrill: false,
+        killStreak: 0,
+        lastKillTime: 0,
         moving: false,
         lastMoveTime: 0,
         freezing: false
@@ -465,6 +494,8 @@ const state = {
     selectedTool: null,
     gameTime: 0,
     dayCount: 1,
+    objective: "Gather 10 Wood",
+    objectivePhase: 0,
     lastTime: 0
 };
 
@@ -481,6 +512,7 @@ function init() {
     window.addEventListener('resize', resize);
     setupInput();
     generateWorld();
+    updateObjective();
     
     // Safety check for timer
     state.lastTime = performance.now();
@@ -540,29 +572,28 @@ function generateWorld() {
         }
     }
 
-    let placed = false;
+    const spawnPoint = findSpawnPoint();
+    state.player.x = spawnPoint.x;
+    state.player.y = spawnPoint.y;
+    state.player.isoX = spawnPoint.x;
+    state.player.isoY = spawnPoint.y;
+    state.camera.x = (spawnPoint.x - spawnPoint.y) * (ISO_WIDTH / 2);
+    state.camera.y = (spawnPoint.x + spawnPoint.y) * (ISO_HEIGHT / 2);
+
+    for (let i = 0; i < 50; i++) spawnEntity();
+}
+
+function findSpawnPoint() {
     let attempts = 0;
-    while (!placed && attempts < 2000) {
+    while (attempts < 2000) {
         const rx = Math.floor(Math.random() * WORLD_WIDTH);
         const ry = Math.floor(Math.random() * WORLD_HEIGHT);
         if (state.map[ry][rx] === TILES.GRASS || state.map[ry][rx] === TILES.SAND) {
-            state.player.x = rx;
-            state.player.y = ry;
-            state.player.isoX = rx;
-            state.player.isoY = ry;
-            state.camera.x = (rx - ry) * (ISO_WIDTH / 2);
-            state.camera.y = (rx + ry) * (ISO_HEIGHT / 2);
-            placed = true;
+            return { x: rx, y: ry };
         }
         attempts++;
     }
-    
-    if(!placed) {
-        state.player.x = 100; state.player.y = 100;
-        state.camera.x = 0; state.camera.y = 0;
-    }
-
-    for (let i = 0; i < 50; i++) spawnEntity();
+    return { x: 100, y: 100 };
 }
 
 function spawnEntity() {
@@ -832,7 +863,8 @@ function update(dt) {
         state.gameTime = 0;
         state.dayCount++;
         log(`Day ${state.dayCount} Begins!`);
-        for(let i=0; i<6; i++) spawnEntity();
+        const threatBoost = Math.min(10, Math.floor(state.dayCount / 2));
+        for(let i=0; i<6 + threatBoost; i++) spawnEntity();
     }
     
     // Campfire Healing
@@ -939,10 +971,7 @@ function update(dt) {
             if (hitEnt) {
                 hitEnt.hp -= p.damage || 25;
                 spawnParticles(hitEnt.x, hitEnt.y, '#ff00ff', 5);
-                if (hitEnt.hp <= 0) {
-                    log(`${hitEnt.type.toUpperCase()} terminated!`);
-                    gainXp(20);
-                }
+                if (hitEnt.hp <= 0) handleKill(hitEnt);
                 state.projectiles.splice(i, 1);
                 continue;
             }
@@ -1035,6 +1064,13 @@ function update(dt) {
         if(state.particles[i].z < 0) { state.particles[i].z = 0; state.particles[i].vz *= -0.5; }
         if(state.particles[i].life <= 0) state.particles.splice(i, 1);
     }
+
+    updateObjective();
+
+    if (state.player.killStreak > 0 && now - state.player.lastKillTime > 6000) {
+        state.player.killStreak = 0;
+        updateUI();
+    }
 }
 
 function isWalkable(x, y) {
@@ -1095,10 +1131,7 @@ function attackEntity(ent) {
     ent.hp -= 10;
     spawnParticles(ent.x, ent.y, '#ff0000', 8);
     log(`Punch! -10 HP`);
-    if (ent.hp <= 0) {
-        log(`${ent.type.toUpperCase()} terminated!`);
-        gainXp(20);
-    }
+    if (ent.hp <= 0) handleKill(ent);
 }
 
 function damagePlayer(amount) {
@@ -1106,10 +1139,30 @@ function damagePlayer(amount) {
     spawnParticles(state.player.x, state.player.y, '#ff0000', 5);
     updateUI();
     if (state.player.hp <= 0) {
-        state.player.hp = 100;
-        state.player.x = 50; state.player.y = 50; 
+        state.player.hp = state.player.maxHp;
+        const spawnPoint = findSpawnPoint();
+        state.player.x = spawnPoint.x;
+        state.player.y = spawnPoint.y;
+        state.player.isoX = spawnPoint.x;
+        state.player.isoY = spawnPoint.y;
         log("CRITICAL FAILURE. Respawning clone...");
     }
+}
+
+function handleKill(ent) {
+    const now = Date.now();
+    if (now - state.player.lastKillTime < 4000) {
+        state.player.killStreak += 1;
+    } else {
+        state.player.killStreak = 1;
+    }
+    state.player.lastKillTime = now;
+    const bonus = Math.min(10 * state.player.killStreak, 40);
+    log(`${ent.type.toUpperCase()} terminated!`);
+    if (state.player.killStreak > 1) {
+        log(`Kill streak x${state.player.killStreak}! Bonus XP +${bonus}`);
+    }
+    gainXp(20 + bonus);
 }
 
 function gainXp(amount) {
@@ -1637,8 +1690,50 @@ function log(msg) {
     }, 4000);
 }
 
+function updateObjective() {
+    const previousObjective = state.objective;
+    const previousPhase = state.objectivePhase;
+    const phase = state.objectivePhase;
+    if (phase === 0) {
+        if (state.player.inventory.wood >= 10) {
+            state.objectivePhase = 1;
+            state.objective = "Craft a Campfire";
+            log("Objective complete: Gather 10 Wood.");
+        } else {
+            state.objective = "Gather 10 Wood";
+        }
+    } else if (phase === 1) {
+        if (state.campfires.length > 0) {
+            state.objectivePhase = 2;
+            state.objective = "Deploy a Sentry Turret";
+            log("Objective complete: Campfire lit.");
+        } else {
+            state.objective = "Craft a Campfire";
+        }
+    } else if (phase === 2) {
+        if (state.turrets.length > 0) {
+            state.objectivePhase = 3;
+            state.objective = "Survive until Day 3";
+            log("Objective complete: Sentry deployed.");
+        } else {
+            state.objective = "Deploy a Sentry Turret";
+        }
+    } else if (phase === 3) {
+        if (state.dayCount >= 3) {
+            state.objectivePhase = 4;
+            state.objective = "Signal stabilized. Keep surviving.";
+            log("Mission milestone achieved! The signal is stable.");
+        } else {
+            state.objective = "Survive until Day 3";
+        }
+    }
+    if (state.objective !== previousObjective || state.objectivePhase !== previousPhase) {
+        updateUI();
+    }
+}
+
 function updateUI() {
-    document.getElementById('hp-text').innerText = `${Math.floor(state.player.hp)}`;
+    document.getElementById('hp-text').innerText = `${Math.floor(state.player.hp)}/${state.player.maxHp}`;
     document.getElementById('hp-bar').style.width = `${(state.player.hp/state.player.maxHp)*100}%`;
     document.getElementById('lvl-text').innerText = `Lvl ${state.player.level}`;
     document.getElementById('xp-bar').style.width = `${(state.player.xp/state.player.maxXp)*100}%`;
@@ -1652,6 +1747,10 @@ function updateUI() {
     document.getElementById('btn-wall').classList.toggle('active', state.selectedTool === 'wall');
     document.getElementById('btn-gun').classList.toggle('active', state.selectedTool === 'gun');
     document.getElementById('btn-turret').classList.toggle('active', state.selectedTool === 'turret');
+    document.getElementById('objective-text').innerText = state.objective;
+    document.getElementById('streak-text').innerText = state.player.killStreak > 0
+        ? `Streak x${state.player.killStreak}`
+        : "Streak x0";
     
     const drillBtn = document.getElementById('btn-drill');
     if (state.player.hasDrill) {
