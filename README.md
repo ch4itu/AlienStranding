@@ -1,8 +1,8 @@
-Alien Stranding 🚀🪐
+# Alien Stranding 🚀🪐
 
 Alien Stranding is a single-file, isometric survival RPG built entirely in HTML5, CSS, and Vanilla JavaScript. You play as a stranded astronaut fighting for survival on a hostile, procedurally generated alien planet.
 
-📜 Backstory
+## 📜 Backstory
 
 Mission Log: Day 1
 Status: CRITICAL
@@ -15,138 +15,65 @@ The atmosphere is breathable, but the planet's rotation creates a deadly freeze 
 
 I have my multi-tool and my suit. I must gather resources, build defenses, and endure the long nights. I am the only one left.
 
-🎮 Key Features
+## 🎮 Key Features
 
-** infinite Procedural World:** Explore a massive 200x200 tile world generated using fractal noise, featuring distinct biomes (Forests, Mountains, Rivers, Islands).
+- **Infinite Procedural World:** Explore a massive 200x200 tile world generated using fractal noise, featuring distinct biomes (Forests, Mountains, Rivers, Islands).
+- **Isometric Graphics:** A retro-styled 2.5D visual engine built from scratch using HTML5 Canvas.
+- **Day/Night Survival Cycle:** The world darkens at night. Without a light source (Campfire), you will freeze to death.
+- **Dynamic Combat:** Fight off waves of alien creatures using melee attacks or craft high-tech weaponry.
+- **Base Building:** Construct bridges, plasma barriers, and automated turrets to secure your position.
+- **Mobile Friendly:** Fully responsive design with on-screen touch controls (D-Pad and Action buttons) for play on smartphones and tablets.
 
-Isometric Graphics: A retro-styled 2.5D visual engine built from scratch using HTML5 Canvas.
+## 🕹️ Controls
 
-Day/Night Survival Cycle: The world darkens at night. Without a light source (Campfire), you will freeze to death.
+### Desktop
 
-Dynamic Combat: Fight off waves of alien creatures using melee attacks or craft high-tech weaponry.
+- **Movement:** W, A, S, D or Arrow Keys.
+- **Interact / Attack:** Move into an enemy to melee punch, or use Space / Left Click.
+- **Select Tool:** Keys 1 through 7.
+- **Shoot:** Select the Pulse Rifle (7) and click or press Space.
 
-Base Building: Construct bridges, plasma barriers, and automated turrets to secure your position.
+### Mobile
 
-Mobile Friendly: Fully responsive design with on-screen touch controls (D-Pad and Action buttons) for play on smartphones and tablets.
+- **Movement:** On-screen virtual D-Pad (Bottom Left).
+- **Action:** On-screen Action Button (Bottom Right).
+- **Crafting:** Tap the inventory icons to craft/equip items.
 
-🕹️ Controls
-
-Desktop
-
-Movement: W, A, S, D or Arrow Keys.
-
-Interact / Attack: Move into an enemy to melee punch, or use Space / Left Click.
-
-Select Tool: Keys 1 through 7.
-
-Shoot: Select the Pulse Rifle (7) and click or press Space.
-
-Mobile
-
-Movement: On-screen virtual D-Pad (Bottom Left).
-
-Action: On-screen Action Button (Bottom Right).
-
-Crafting: Tap the inventory icons to craft/equip items.
-
-🛠️ Crafting & Equipment
+## 🛠️ Crafting & Equipment
 
 Manage your resources (Wood, Stone, Iron, Crystal) to craft essential gear. Toggle the crafting menu with the ▼ arrow.
 
-Slot
+| Slot | Item | Cost | Description |
+| --- | --- | --- | --- |
+| 1 | Medkit | 10 Wood | Instantly restores 50 HP. |
+| 2 | Campfire | 10 Wood, 5 Stone | Essential. Provides light and warmth at night. Heals you over time. |
+| 3 | Bridge | 5 Wood | Allows you to walk over water tiles. |
+| 4 | Plasma Wall | 5 Iron | A high-tech barrier. Deals shock damage to enemies that touch it. |
+| 5 | Sentry Turret | 20 Iron, 10 Crystal | Automatically shoots plasma bolts at nearby enemies. |
+| 6 | Mining Drill | 30 Iron, 10 Crystal | Passive upgrade. Permanently doubles resource gathering yield. |
+| 7 | Pulse Rifle | 30 Iron, 15 Crystal | Ranged weapon. Shoots high-damage energy bolts. |
 
-Item
-
-Cost
-
-Description
-
-1
-
-Medkit
-
-10 Wood
-
-Instantly restores 50 HP.
-
-2
-
-Campfire
-
-10 Wood, 5 Stone
-
-Essential. Provides light and warmth at night. Heals you over time.
-
-3
-
-Bridge
-
-5 Wood
-
-Allows you to walk over water tiles.
-
-4
-
-Plasma Wall
-
-5 Iron
-
-A high-tech barrier. Deals shock damage to enemies that touch it.
-
-5
-
-Sentry Turret
-
-20 Iron, 10 Crystal
-
-Automatically shoots plasma bolts at nearby enemies.
-
-6
-
-Mining Drill
-
-30 Iron, 10 Crystal
-
-Passive upgrade. Permanently doubles resource gathering yield.
-
-7
-
-Pulse Rifle
-
-30 Iron, 15 Crystal
-
-Ranged weapon. Shoots high-damage energy bolts.
-
-👾 Alien Fauna (Enemies)
+## 👾 Alien Fauna (Enemies)
 
 The local wildlife is hostile. Tread carefully.
 
-Slime: (Purple Blob) - Common, slow-moving. Low threat.
+- **Slime:** (Purple Blob) - Common, slow-moving. Low threat.
+- **Swarmer:** (Yellow) - Very small and fast. Low health but hard to hit.
+- **Spitter:** (Orange) - Stationary ranged unit. Spits acid from a distance.
+- **Stalker:** (Cyan) - Spiky, fast hunter. Closes the gap quickly. High damage.
+- **Goliath:** (Dark Green) - Massive, armored brute. Very high HP and damage. Avoid melee combat.
 
-Swarmer: (Yellow) - Very small and fast. Low health but hard to hit.
+## 🌍 Resources
 
-Spitter: (Orange) - Stationary ranged unit. Spits acid from a distance.
+- **Trees (Neon Pink/Green):** Harvest for Wood.
+- **Rocks (Grey):** Harvest for Stone.
+- **Iron (Red/Rust):** Harvest for Iron. Used for advanced structures.
+- **Crystals (Glowing Cyan):** Harvest for Crystal. Used for high-tech electronics.
 
-Stalker: (Cyan) - Spiky, fast hunter. Closes the gap quickly. High damage.
+## 🚀 How to Run
 
-Goliath: (Dark Green) - Massive, armored brute. Very high HP and damage. Avoid melee combat.
-
-🌍 Resources
-
-Trees (Neon Pink/Green): Harvest for Wood.
-
-Rocks (Grey): Harvest for Stone.
-
-Iron (Red/Rust): Harvest for Iron. Used for advanced structures.
-
-Crystals (Glowing Cyan): Harvest for Crystal. Used for high-tech electronics.
-
-🚀 How to Run
-
-Download the index.html file.
-
-Open it in any modern web browser (Chrome, Firefox, Safari, Edge).
-
-No installation or internet connection required.
+1. Download the index.html file.
+2. Open it in any modern web browser (Chrome, Firefox, Safari, Edge).
+3. No installation or internet connection required.
 
 Created by [Chaitanya/Gemini/Codex]
