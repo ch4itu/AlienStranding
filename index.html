@@ -1910,14 +1910,36 @@ function update(dt) {
         }
     }
 
-    // Player Move
+    // Player Move - Screen-relative (intuitive) controls for isometric view
+    // UP = visually up, DOWN = visually down, LEFT = visually left, RIGHT = visually right
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
-        if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
-        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
-        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dx = -1;
-        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
+
+        const up = state.keys['ArrowUp'] || state.keys['KeyW'];
+        const down = state.keys['ArrowDown'] || state.keys['KeyS'];
+        const left = state.keys['ArrowLeft'] || state.keys['KeyA'];
+        const right = state.keys['ArrowRight'] || state.keys['KeyD'];
+
+        // Isometric screen-to-world mapping:
+        // Visual UP    → world (-1, -1) but we move 1 tile at a time
+        // Visual DOWN  → world (+1, +1)
+        // Visual LEFT  → world (-1, +1)
+        // Visual RIGHT → world (+1, -1)
+        if (up) { dx -= 1; dy -= 1; }
+        if (down) { dx += 1; dy += 1; }
+        if (left) { dx -= 1; dy += 1; }
+        if (right) { dx += 1; dy -= 1; }
+
+        // Clamp to single tile movement (pick dominant direction)
+        if (dx !== 0 || dy !== 0) {
+            if (dx > 1) dx = 1; if (dx < -1) dx = -1;
+            if (dy > 1) dy = 1; if (dy < -1) dy = -1;
+            // If both are non-zero, alternate to create smooth diagonal
+            if (dx !== 0 && dy !== 0) {
+                if ((now / moveDelay) % 2 < 1) { dy = 0; } else { dx = 0; }
+            }
+        }
 
         if (dx !== 0 || dy !== 0) {
             const targetX = state.player.x + dx;
@@ -2542,83 +2564,64 @@ function drawHuman(screenX, screenY) {
     ctx.ellipse(screenX, screenY - ISO_HEIGHT/2, 8, 4, 0, 0, Math.PI*2);
     ctx.fill();
 
-    const y = screenY - ISO_HEIGHT/2;
+    const baseY = screenY - ISO_HEIGHT/2;
 
-    // Walking animation - use time-based with smooth movement
-    // Walking cycle: ~400ms per step (2.5 steps per second feels natural for this scale)
-    const walkSpeed = state.player.hasBoots ? 280 : 350;
-    const walkTime = Date.now() / walkSpeed;
+    // Simple, clean walking animation
+    // Cycle time: ~500ms per full stride (slow, deliberate movement)
+    const cycleSpeed = state.player.hasBoots ? 400 : 500;
+    const t = (Date.now() % cycleSpeed) / cycleSpeed; // 0 to 1 over cycle
+    const walking = state.player.moving;
 
-    // Smooth animation intensity based on actual movement
-    const moveAmount = state.player.moving ? 1.0 : 0;
+    // Walking uses a simple sine wave, standing is neutral
+    const phase = walking ? Math.sin(t * Math.PI * 2) : 0;
 
-    // Human gait parameters
-    const strideLength = 5 * moveAmount;
-    const hipSway = Math.sin(walkTime * 2) * 0.8 * moveAmount;
-    const verticalBounce = Math.abs(Math.sin(walkTime * 2)) * 1.2 * moveAmount;
-    const shoulderRoll = Math.sin(walkTime) * 0.08 * moveAmount;
-
-    // Leg phases (opposite to each other, 180 degrees out of phase)
-    const legPhaseL = Math.sin(walkTime) * moveAmount;
-    const legPhaseR = Math.sin(walkTime + Math.PI) * moveAmount;
-
-    // Foot positions with natural swing
-    const footLX = legPhaseL * strideLength;
-    const footRX = legPhaseR * strideLength;
-
-    // Foot lift (feet lift higher in mid-swing)
-    const footLiftL = Math.max(0, Math.sin(walkTime + Math.PI/4)) * 2.5 * moveAmount;
-    const footLiftR = Math.max(0, Math.sin(walkTime + Math.PI + Math.PI/4)) * 2.5 * moveAmount;
+    // Very subtle body bob when walking (1 pixel max)
+    const bodyBob = walking ? Math.abs(Math.sin(t * Math.PI * 4)) * 1 : 0;
 
     const suitMain = '#f0f6fc';
     const suitDark = '#8b949e';
     const suitAccent = '#58a6ff';
 
-    const hipY = y - 14 - verticalBounce;
-    const baseFootY = y;
+    // Body position
+    const bodyY = baseY - 14 - bodyBob;
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // --- LEGS with proper knee bending ---
+    // --- LEGS - simple left/right alternating ---
     ctx.lineWidth = 4;
     ctx.strokeStyle = suitMain;
 
-    // Calculate knee positions with realistic bending
-    const kneeBendL = Math.abs(legPhaseL) * 0.3 + 0.1;
-    const kneeBendR = Math.abs(legPhaseR) * 0.3 + 0.1;
+    // Left leg: forward when phase > 0, back when phase < 0
+    const leftLegX = screenX - 3 + phase * 3;
+    const leftFootY = baseY - (walking && phase > 0 ? Math.sin(t * Math.PI * 2) * 2 : 0);
 
-    // Left leg
-    const kneeLX = screenX - 2 + footLX * 0.4;
-    const kneeLY = hipY + 10 - kneeBendL * 8;
-    const footLY = baseFootY - footLiftL;
+    // Right leg: opposite of left
+    const rightLegX = screenX + 3 - phase * 3;
+    const rightFootY = baseY - (walking && phase < 0 ? -Math.sin(t * Math.PI * 2) * 2 : 0);
 
+    // Draw left leg (thigh to foot)
     ctx.beginPath();
-    ctx.moveTo(screenX - 2 + hipSway, hipY);
-    ctx.quadraticCurveTo(kneeLX, kneeLY, screenX - 2 + footLX, footLY);
+    ctx.moveTo(screenX - 2, bodyY + 2);
+    ctx.lineTo(leftLegX, leftFootY);
     ctx.stroke();
 
-    // Right leg
-    const kneeRX = screenX + 2 + footRX * 0.4;
-    const kneeRY = hipY + 10 - kneeBendR * 8;
-    const footRY = baseFootY - footLiftR;
-
+    // Draw right leg
     ctx.beginPath();
-    ctx.moveTo(screenX + 2 + hipSway, hipY);
-    ctx.quadraticCurveTo(kneeRX, kneeRY, screenX + 2 + footRX, footRY);
+    ctx.moveTo(screenX + 2, bodyY + 2);
+    ctx.lineTo(rightLegX, rightFootY);
     ctx.stroke();
 
     // Boots
     ctx.fillStyle = '#424a53';
-    ctx.fillRect(screenX - 4 + footLX, footLY - 2, 5, 4);
-    ctx.fillRect(screenX + footRX, footRY - 2, 5, 4);
+    ctx.fillRect(leftLegX - 3, leftFootY - 1, 5, 3);
+    ctx.fillRect(rightLegX - 2, rightFootY - 1, 5, 3);
 
     ctx.lineWidth = 1;
 
-    // --- TORSO with slight rotation ---
+    // --- TORSO (no rotation, keep it simple) ---
     ctx.save();
-    ctx.translate(screenX + hipSway * 0.5, hipY - 7);
-    ctx.rotate(shoulderRoll);
+    ctx.translate(screenX, bodyY - 7);
 
     // Body
     ctx.fillStyle = suitMain;
@@ -2646,76 +2649,60 @@ function drawHuman(screenX, screenY) {
 
     ctx.restore();
 
-    // --- ARMS with natural swing ---
-    const shoulderY = hipY - 14;
-    const armSwingL = Math.sin(walkTime + Math.PI) * 0.5 * moveAmount;
-    const armSwingR = Math.sin(walkTime) * 0.5 * moveAmount;
+    // --- ARMS - simple swing opposite to legs ---
+    const shoulderY = bodyY - 7;
+    const armSwing = walking ? phase * 0.3 : 0;  // Subtle swing
 
-    // Upper arm length and forearm with elbow bend
     ctx.lineWidth = 3;
     ctx.strokeStyle = suitMain;
 
-    // Left arm
-    if (state.selectedTool !== 'gun' || true) {
-        ctx.save();
-        ctx.translate(screenX - 8 + hipSway * 0.3, shoulderY + 4);
-        ctx.rotate(armSwingL);
-
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, 8);
-        // Forearm bends slightly
-        ctx.lineTo(Math.sin(armSwingL) * 2, 14);
-        ctx.stroke();
-
-        // Glove
-        ctx.fillStyle = suitDark;
-        ctx.beginPath();
-        ctx.arc(Math.sin(armSwingL) * 2, 15, 2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
+    // Left arm (swings opposite to left leg, so same as phase)
+    ctx.save();
+    ctx.translate(screenX - 7, shoulderY + 4);
+    ctx.rotate(-armSwing);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 12);
+    ctx.stroke();
+    ctx.fillStyle = suitDark;
+    ctx.beginPath();
+    ctx.arc(0, 13, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // Right arm (or gun arm)
     ctx.save();
-    ctx.translate(screenX + 8 + hipSway * 0.3, shoulderY + 4);
+    ctx.translate(screenX + 7, shoulderY + 4);
 
     if (state.selectedTool === 'gun') {
-        // Holding gun steady with slight movement
-        ctx.rotate(armSwingR * 0.3 + 0.3);
+        ctx.rotate(0.3);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(3, 10);
+        ctx.lineTo(2, 10);
         ctx.stroke();
-
         // Gun
         ctx.fillStyle = '#6e7681';
-        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillRect(1, 8, 12, 4);
         ctx.fillStyle = suitAccent;
-        ctx.fillRect(4, 9, 8, 2);
-        // Muzzle
+        ctx.fillRect(3, 9, 8, 2);
         ctx.fillStyle = '#21262d';
-        ctx.fillRect(13, 9, 3, 2);
+        ctx.fillRect(12, 9, 3, 2);
     } else {
-        ctx.rotate(armSwingR);
+        ctx.rotate(armSwing);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(0, 8);
-        ctx.lineTo(Math.sin(armSwingR) * 2, 14);
+        ctx.lineTo(0, 12);
         ctx.stroke();
-
         ctx.fillStyle = suitDark;
         ctx.beginPath();
-        ctx.arc(Math.sin(armSwingR) * 2, 15, 2, 0, Math.PI * 2);
+        ctx.arc(0, 13, 2, 0, Math.PI * 2);
         ctx.fill();
     }
     ctx.restore();
 
-    // --- HEAD with slight bob ---
-    const headBob = Math.sin(walkTime * 2) * 0.8 * moveAmount;
-    const headX = screenX + hipSway * 0.3;
-    const headY = shoulderY - 6 + headBob;
+    // --- HEAD - very subtle bob ---
+    const headX = screenX;
+    const headY = shoulderY - 6 - headBob;
 
     // Helmet
     ctx.fillStyle = '#ffffff';
@@ -2759,14 +2746,13 @@ function drawHuman(screenX, screenY) {
     if (state.player.hasBoots) {
         ctx.fillStyle = 'rgba(0, 255, 136, 0.5)';
         ctx.beginPath();
-        ctx.arc(screenX - 2 + footLX, footLY, 3, 0, Math.PI * 2);
-        ctx.arc(screenX + 2 + footRX, footRY, 3, 0, Math.PI * 2);
+        ctx.arc(leftLegX, leftFootY, 3, 0, Math.PI * 2);
+        ctx.arc(rightLegX, rightFootY, 3, 0, Math.PI * 2);
         ctx.fill();
     }
 
     // Spawn footstep particles when moving
-    if (state.player.moving && Math.random() < 0.1) {
-        const footX = Math.random() < 0.5 ? footLX : footRX;
+    if (walking && Math.random() < 0.1) {
         spawnParticles(state.player.x, state.player.y, '#6e7681', 1);
     }
 }
