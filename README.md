@@ -45,6 +45,7 @@ I am the only one left.
 | Key | Action |
 | --- | --- |
 | W/A/S/D or Arrows | Movement (screen-relative: up=up, right=right, etc.) |
+| Shift + Arrows | Single-tile movement (for precise positioning) |
 | Space / Left Click | Interact / Attack / Shoot |
 | 1-9 | Craft items |
 | B | Build Spaceship Base |
