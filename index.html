@@ -1777,6 +1777,11 @@ function interact() {
         return;
     }
 
+    if (state.map[state.player.y]?.[state.player.x] === TILES.DEBRIS) {
+        collectDebris(state.player.x, state.player.y);
+        return;
+    }
+
     const tx = state.player.x + state.player.facing.x;
     const ty = state.player.y + state.player.facing.y;
     interactWithTile(tx, ty);
@@ -1816,20 +1821,25 @@ function interactWithTile(x, y) {
         log(`+${1*yieldMult} Crystal`);
         gainXp(20);
     } else if (tile === TILES.DEBRIS) {
-        state.player.inventory.debris += 1;
-        spawnParticles(x, y, COLORS.DEBRIS_GLOW, 10);
-        spawnParticles(x, y, '#ff6b35', 5);
-        state.map[y][x] = TILES.GRASS;
-        log(`+1 Ship Debris (${state.player.inventory.debris}/10)`);
-        gainXp(30);
-        // Check for rocket part discovery
-        if (state.player.inventory.debris >= 10 && !state.player.rocketParts.hull) {
-            state.player.rocketParts.hull = true;
-            log("HULL SCHEMATIC RECOVERED!");
-            state.screenShake = { intensity: 10, duration: 300 };
-        }
+        collectDebris(x, y);
     }
     updateUI();
+}
+
+function collectDebris(x, y) {
+    if (state.map[y]?.[x] !== TILES.DEBRIS) return;
+    state.player.inventory.debris += 1;
+    spawnParticles(x, y, COLORS.DEBRIS_GLOW, 10);
+    spawnParticles(x, y, '#ff6b35', 5);
+    state.map[y][x] = TILES.GRASS;
+    log(`+1 Ship Debris (${state.player.inventory.debris}/10)`);
+    gainXp(30);
+    // Check for rocket part discovery
+    if (state.player.inventory.debris >= 10 && !state.player.rocketParts.hull) {
+        state.player.rocketParts.hull = true;
+        log("HULL SCHEMATIC RECOVERED!");
+        state.screenShake = { intensity: 10, duration: 300 };
+    }
 }
 
 function attackEntity(ent) {
