@@ -1910,30 +1910,14 @@ function update(dt) {
         }
     }
 
-    // Player Move - Screen-relative (intuitive) controls for isometric view
+    // Player Move
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
-
-        const up = state.keys['ArrowUp'] || state.keys['KeyW'];
-        const down = state.keys['ArrowDown'] || state.keys['KeyS'];
-        const left = state.keys['ArrowLeft'] || state.keys['KeyA'];
-        const right = state.keys['ArrowRight'] || state.keys['KeyD'];
-
-        // Screen-relative movement for isometric:
-        // UP/DOWN move along the Y=X diagonal, LEFT/RIGHT along Y=-X diagonal
-        // Alternate X and Y steps based on player position to create smooth diagonal
-        const alternate = (state.player.x + state.player.y) % 2 === 0;
-
-        if (up && !down) {
-            if (alternate) { dx = -1; } else { dy = -1; }
-        } else if (down && !up) {
-            if (alternate) { dx = 1; } else { dy = 1; }
-        } else if (left && !right) {
-            if (alternate) { dy = 1; } else { dx = -1; }
-        } else if (right && !left) {
-            if (alternate) { dx = 1; } else { dy = -1; }
-        }
+        if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
+        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
+        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dx = -1;
+        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
 
         if (dx !== 0 || dy !== 0) {
             const targetX = state.player.x + dx;
