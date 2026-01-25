@@ -1910,21 +1910,36 @@ function update(dt) {
         }
     }
 
-    // Player Move - Intuitive isometric controls
-    // Each arrow key maps to one visual diagonal direction
+    // Player Move - Direct diagonal movement for intuitive screen-relative controls
+    // Hold Shift for single-tile cardinal movement (to reach alternate cells)
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
+        const shiftHeld = state.keys['ShiftLeft'] || state.keys['ShiftRight'];
 
-        // Map arrow keys to visual directions on screen:
-        // Up    → upper-left  (world -X)
-        // Down  → lower-right (world +X)
-        // Left  → lower-left  (world +Y)
-        // Right → upper-right (world -Y)
-        if (state.keys['ArrowUp'] || state.keys['KeyW']) dx = -1;
-        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dx = 1;
-        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dy = 1;
-        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dy = -1;
+        if (shiftHeld) {
+            // Single-tile cardinal movement (for precise positioning)
+            // This allows reaching cells that diagonal movement can't
+            if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
+            else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dx = -1;
+            else if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
+            else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
+        } else {
+            // Direct diagonal movement (both dx and dy in one step):
+            // Right on screen = world (+1, -1) - moves to right cell
+            // Left on screen  = world (-1, +1) - moves to left cell
+            // Up on screen    = world (-1, -1) - moves to upper cell
+            // Down on screen  = world (+1, +1) - moves to lower cell
+            if (state.keys['ArrowRight'] || state.keys['KeyD']) {
+                dx = 1; dy = -1;
+            } else if (state.keys['ArrowLeft'] || state.keys['KeyA']) {
+                dx = -1; dy = 1;
+            } else if (state.keys['ArrowUp'] || state.keys['KeyW']) {
+                dx = -1; dy = -1;
+            } else if (state.keys['ArrowDown'] || state.keys['KeyS']) {
+                dx = 1; dy = 1;
+            }
+        }
 
         if (dx !== 0 || dy !== 0) {
             const targetX = state.player.x + dx;
