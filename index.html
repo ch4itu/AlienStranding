@@ -2423,6 +2423,115 @@ function drawMountain(x, y) {
     }
 }
 
+function drawBase(x, y) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+    const pulse = (Math.sin(Date.now() / 500) + 1) / 2 * 0.3 + 0.7;
+
+    // Draw larger foundation platform (3x3 visual effect)
+    ctx.fillStyle = '#9e7112';
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - 50);
+    ctx.lineTo(isoX + 35, isoY - 32);
+    ctx.lineTo(isoX + 35, isoY - 24);
+    ctx.lineTo(isoX, isoY - 6);
+    ctx.lineTo(isoX - 35, isoY - 24);
+    ctx.lineTo(isoX - 35, isoY - 32);
+    ctx.closePath();
+    ctx.fill();
+
+    // Top platform
+    ctx.fillStyle = '#d29922';
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - 50);
+    ctx.lineTo(isoX + 35, isoY - 32);
+    ctx.lineTo(isoX, isoY - 14);
+    ctx.lineTo(isoX - 35, isoY - 32);
+    ctx.closePath();
+    ctx.fill();
+
+    // Grid lines on platform
+    ctx.strokeStyle = '#9e7112';
+    ctx.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(isoX + i * 10, isoY - 50 + Math.abs(i) * 5);
+        ctx.lineTo(isoX + i * 10, isoY - 14 - Math.abs(i) * 5);
+        ctx.stroke();
+    }
+
+    // Central construction scaffold/tower
+    const towerHeight = 45;
+
+    // Tower supports (4 corners)
+    ctx.strokeStyle = '#6e7681';
+    ctx.lineWidth = 3;
+    // Front left
+    ctx.beginPath();
+    ctx.moveTo(isoX - 12, isoY - 26);
+    ctx.lineTo(isoX - 12, isoY - 26 - towerHeight);
+    ctx.stroke();
+    // Front right
+    ctx.beginPath();
+    ctx.moveTo(isoX + 12, isoY - 26);
+    ctx.lineTo(isoX + 12, isoY - 26 - towerHeight);
+    ctx.stroke();
+    // Back left
+    ctx.beginPath();
+    ctx.moveTo(isoX - 8, isoY - 38);
+    ctx.lineTo(isoX - 8, isoY - 38 - towerHeight);
+    ctx.stroke();
+    // Back right
+    ctx.beginPath();
+    ctx.moveTo(isoX + 8, isoY - 38);
+    ctx.lineTo(isoX + 8, isoY - 38 - towerHeight);
+    ctx.stroke();
+
+    // Cross beams
+    ctx.lineWidth = 2;
+    for (let h = 0; h < 3; h++) {
+        const beamY = isoY - 35 - h * 15;
+        ctx.beginPath();
+        ctx.moveTo(isoX - 12, beamY);
+        ctx.lineTo(isoX + 12, beamY);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(isoX - 8, beamY - 8);
+        ctx.lineTo(isoX + 8, beamY - 8);
+        ctx.stroke();
+    }
+
+    // Top platform/crane
+    ctx.fillStyle = '#d29922';
+    ctx.fillRect(isoX - 15, isoY - 26 - towerHeight - 5, 30, 5);
+
+    // Blinking light on top
+    ctx.fillStyle = pulse > 0.85 ? '#ff6b6b' : '#da3633';
+    ctx.beginPath();
+    ctx.arc(isoX, isoY - 26 - towerHeight - 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // "Under construction" rocket silhouette
+    ctx.fillStyle = 'rgba(240, 246, 252, 0.3)';
+    ctx.beginPath();
+    ctx.moveTo(isoX, isoY - 85);
+    ctx.lineTo(isoX + 8, isoY - 60);
+    ctx.lineTo(isoX + 8, isoY - 40);
+    ctx.lineTo(isoX - 8, isoY - 40);
+    ctx.lineTo(isoX - 8, isoY - 60);
+    ctx.closePath();
+    ctx.fill();
+
+    // Base HP bar
+    if (state.base && state.base.hp < state.base.maxHp) {
+        const hpPercent = state.base.hp / state.base.maxHp;
+        ctx.fillStyle = '#21262d';
+        ctx.fillRect(isoX - 20, isoY - 95, 40, 4);
+        ctx.fillStyle = hpPercent > 0.5 ? '#3fb950' : (hpPercent > 0.25 ? '#d29922' : '#da3633');
+        ctx.fillRect(isoX - 20, isoY - 95, 40 * hpPercent, 4);
+    }
+}
+
 function drawTree(x, y) {
     const isoX = (x - y) * (ISO_WIDTH / 2);
     const isoY = (x + y) * (ISO_HEIGHT / 2);
@@ -2947,7 +3056,7 @@ function draw() {
             else if (tile === TILES.SWAMP) drawBlock(x, y, -2, COLORS.SWAMP_TOP, COLORS.SWAMP_SIDE, 2);
             else if (tile === TILES.SNOW) drawBlock(x, y, 0, COLORS.SNOW_TOP, COLORS.SNOW_SIDE, 4);
             else if (tile === TILES.LAUNCHPAD) drawBlock(x, y, 0, '#424a53', '#21262d', 6);
-            else if (tile === TILES.BASE) drawBlock(x, y, 0, '#d29922', '#9e7112', 8);
+            else if (tile === TILES.BASE) { drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4); drawBase(x, y); }
             else drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
             
             if (x === state.hover.x && y === state.hover.y) {
