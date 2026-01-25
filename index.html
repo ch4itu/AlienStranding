@@ -1910,14 +1910,31 @@ function update(dt) {
         }
     }
 
-    // Player Move
+    // Player Move - Screen-relative (intuitive) controls for isometric view
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
-        if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
-        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
-        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dx = -1;
-        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
+
+        // Initialize move toggle if not present
+        if (state.player.moveToggle === undefined) state.player.moveToggle = false;
+
+        // Screen-relative movement: alternate between the two world directions
+        // to create smooth diagonal screen movement
+        const alt = state.player.moveToggle;
+
+        if (state.keys['ArrowUp'] || state.keys['KeyW']) {
+            // Screen up = world -X and -Y (alternate)
+            if (alt) { dx = -1; dy = 0; } else { dx = 0; dy = -1; }
+        } else if (state.keys['ArrowDown'] || state.keys['KeyS']) {
+            // Screen down = world +X and +Y (alternate)
+            if (alt) { dx = 1; dy = 0; } else { dx = 0; dy = 1; }
+        } else if (state.keys['ArrowLeft'] || state.keys['KeyA']) {
+            // Screen left = world -X and +Y (alternate)
+            if (alt) { dx = -1; dy = 0; } else { dx = 0; dy = 1; }
+        } else if (state.keys['ArrowRight'] || state.keys['KeyD']) {
+            // Screen right = world +X and -Y (alternate)
+            if (alt) { dx = 1; dy = 0; } else { dx = 0; dy = -1; }
+        }
 
         if (dx !== 0 || dy !== 0) {
             const targetX = state.player.x + dx;
@@ -1937,9 +1954,11 @@ function update(dt) {
                     }
                 }
                 state.player.lastMoveTime = now;
+                state.player.moveToggle = !state.player.moveToggle; // Alternate direction
             } else {
                 interactWithTile(targetX, targetY);
                 state.player.lastMoveTime = now + 150;
+                state.player.moveToggle = !state.player.moveToggle; // Alternate even when blocked
             }
         }
     }
