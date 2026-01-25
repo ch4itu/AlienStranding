@@ -323,19 +323,19 @@
             <div style="font-size: 10px; color: #8b949e; margin-top: 4px;">
                 Storage: <span id="base-storage">0W 0S 0I 0C 0D</span>
             </div>
-            <div id="inventory-capacity" style="font-size: 10px; color: #8b949e; margin-top: 2px;">
-                Carrying: <span id="carry-count">0</span>/<span id="carry-max">30</span>
-            </div>
         </div>
         
         <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
 
-        <div class="stat-row" style="flex-wrap: wrap; gap: 8px;">
+        <div class="stat-row" style="flex-wrap: wrap; gap: 8px; align-items: center;">
             <div style="min-width: 55px;"><span class="stat-icon">🪵</span><span id="wood-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">🪨</span><span id="stone-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">🔩</span><span id="iron-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">💎</span><span id="crystal-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">🛸</span><span id="debris-count">0</span></div>
+            <div style="margin-left: auto; padding: 2px 8px; background: rgba(88, 166, 255, 0.15); border: 1px solid rgba(88, 166, 255, 0.4); border-radius: 4px; font-size: 11px;">
+                🎒 <span id="carry-count">0</span>/<span id="carry-max">30</span>
+            </div>
         </div>
 
         <div id="craft-container">
@@ -400,7 +400,7 @@
                     <span class="craft-key">B</span>
                     <span class="craft-icon">🏗️</span>
                     <span class="craft-name">Build Base</span>
-                    <span class="craft-cost">20W 20S 10I</span>
+                    <span class="craft-cost">10W 10S 5I</span>
                 </div>
                 <div class="craft-btn" id="btn-deposit" onclick="depositResources()">
                     <span class="craft-key">T</span>
@@ -1735,10 +1735,10 @@ function tryBuild(x, y) {
             return;
         }
         if ([TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile)) {
-            if (state.player.inventory.wood >= 20 && state.player.inventory.stone >= 20 && state.player.inventory.iron >= 10) {
-                state.player.inventory.wood -= 20;
-                state.player.inventory.stone -= 20;
-                state.player.inventory.iron -= 10;
+            if (state.player.inventory.wood >= 10 && state.player.inventory.stone >= 10 && state.player.inventory.iron >= 5) {
+                state.player.inventory.wood -= 10;
+                state.player.inventory.stone -= 10;
+                state.player.inventory.iron -= 5;
                 state.map[y][x] = TILES.BASE;
                 state.base = {
                     x: x,
@@ -1753,7 +1753,7 @@ function tryBuild(x, y) {
                 log("SPACESHIP BASE ESTABLISHED!");
                 log("Deposit resources here to build rocket parts!");
                 state.selectedTool = null;
-            } else { log("Need 20W 20S 10I"); }
+            } else { log("Need 10W 10S 5I"); }
         } else { log("Invalid location for base"); }
     }
     else if (state.selectedTool === 'launchpad') {
@@ -1778,12 +1778,6 @@ function update(dt) {
     const now = Date.now();
     const moveDist = Math.abs(state.player.x - state.player.isoX) + Math.abs(state.player.y - state.player.isoY);
     state.player.moving = moveDist > 0.05;
-
-    // Update walk phase based on actual movement (synced gait)
-    if (state.player.moving) {
-        // Increment walk phase based on distance being covered
-        state.player.walkPhase += moveDist * 8;
-    }
     
     state.gameTime += dt * 1000;
     updateAtmosphere(dt);
@@ -2549,27 +2543,32 @@ function drawHuman(screenX, screenY) {
     ctx.fill();
 
     const y = screenY - ISO_HEIGHT/2;
-    // Use walkPhase for movement-synchronized animation
-    const walkTime = state.player.moving ? state.player.walkPhase : state.player.walkPhase;
-    const walkCycle = walkTime % (Math.PI * 2);
 
-    // Realistic human gait parameters - reduced for more natural walking
-    const strideLength = 6;
-    const hipSway = state.player.moving ? Math.sin(walkTime * 2) * 1.0 : 0;
-    const verticalBounce = state.player.moving ? Math.abs(Math.sin(walkTime * 2)) * 1.5 : 0;
-    const shoulderRoll = state.player.moving ? Math.sin(walkTime) * 0.1 : 0;
+    // Walking animation - use time-based with smooth movement
+    // Walking cycle: ~400ms per step (2.5 steps per second feels natural for this scale)
+    const walkSpeed = state.player.hasBoots ? 280 : 350;
+    const walkTime = Date.now() / walkSpeed;
 
-    // Leg phases (opposite to each other)
-    const legPhaseL = state.player.moving ? Math.sin(walkTime) : 0;
-    const legPhaseR = state.player.moving ? Math.sin(walkTime + Math.PI) : 0;
+    // Smooth animation intensity based on actual movement
+    const moveAmount = state.player.moving ? 1.0 : 0;
+
+    // Human gait parameters
+    const strideLength = 5 * moveAmount;
+    const hipSway = Math.sin(walkTime * 2) * 0.8 * moveAmount;
+    const verticalBounce = Math.abs(Math.sin(walkTime * 2)) * 1.2 * moveAmount;
+    const shoulderRoll = Math.sin(walkTime) * 0.08 * moveAmount;
+
+    // Leg phases (opposite to each other, 180 degrees out of phase)
+    const legPhaseL = Math.sin(walkTime) * moveAmount;
+    const legPhaseR = Math.sin(walkTime + Math.PI) * moveAmount;
 
     // Foot positions with natural swing
     const footLX = legPhaseL * strideLength;
     const footRX = legPhaseR * strideLength;
 
-    // Foot lift (feet lift higher in mid-swing) - only when moving
-    const footLiftL = state.player.moving ? Math.max(0, Math.sin(walkTime + Math.PI/4)) * 3 : 0;
-    const footLiftR = state.player.moving ? Math.max(0, Math.sin(walkTime + Math.PI + Math.PI/4)) * 3 : 0;
+    // Foot lift (feet lift higher in mid-swing)
+    const footLiftL = Math.max(0, Math.sin(walkTime + Math.PI/4)) * 2.5 * moveAmount;
+    const footLiftR = Math.max(0, Math.sin(walkTime + Math.PI + Math.PI/4)) * 2.5 * moveAmount;
 
     const suitMain = '#f0f6fc';
     const suitDark = '#8b949e';
@@ -2649,8 +2648,8 @@ function drawHuman(screenX, screenY) {
 
     // --- ARMS with natural swing ---
     const shoulderY = hipY - 14;
-    const armSwingL = state.player.moving ? Math.sin(walkTime + Math.PI) * 0.7 : 0;
-    const armSwingR = state.player.moving ? Math.sin(walkTime) * 0.7 : 0;
+    const armSwingL = Math.sin(walkTime + Math.PI) * 0.5 * moveAmount;
+    const armSwingR = Math.sin(walkTime) * 0.5 * moveAmount;
 
     // Upper arm length and forearm with elbow bend
     ctx.lineWidth = 3;
@@ -2714,7 +2713,7 @@ function drawHuman(screenX, screenY) {
     ctx.restore();
 
     // --- HEAD with slight bob ---
-    const headBob = state.player.moving ? Math.sin(walkTime * 2) * 1 : 0;
+    const headBob = Math.sin(walkTime * 2) * 0.8 * moveAmount;
     const headX = screenX + hipSway * 0.3;
     const headY = shoulderY - 6 + headBob;
 
@@ -3358,7 +3357,7 @@ function updateObjective() {
             log("Base established!");
             log("Deposit resources (T) and craft parts at base!");
         } else {
-            state.objective = "Build a BASE (20W 20S 10I)";
+            state.objective = "Build a BASE (10W 10S 5I)";
         }
     } else if (phase === 4) {
         if (parts.engine) {
