@@ -427,6 +427,18 @@
                     <span class="craft-name">Deposit</span>
                     <span class="craft-cost">At Base</span>
                 </div>
+                <div class="craft-btn" id="btn-withdraw" onclick="withdrawResources()">
+                    <span class="craft-key">Y</span>
+                    <span class="craft-icon">📤</span>
+                    <span class="craft-name">Withdraw</span>
+                    <span class="craft-cost">At Base</span>
+                </div>
+                <div class="craft-btn" id="btn-repair" onclick="repairBase()">
+                    <span class="craft-key">R</span>
+                    <span class="craft-icon">🔧</span>
+                    <span class="craft-name">Repair</span>
+                    <span class="craft-cost">5W 5S</span>
+                </div>
                 <div class="craft-btn" id="btn-engine" onclick="craftRocketPart('engine')">
                     <span class="craft-key">E</span>
                     <span class="craft-icon">🔥</span>
@@ -461,8 +473,8 @@
         <b>Movement:</b> Arrows/WASD (screen-relative)<br>
         <b>Precise:</b> Shift + Arrows (single tile)<br>
         <b>Action:</b> Space to Interact/Shoot<br>
-        <b>Build:</b> B=Base | T=Deposit | 1-9=Craft<br>
-        <b>Rocket:</b> E=Engine | F=Fuel | C=Nav | L=Pad<br>
+        <b>Base:</b> B=Build | T=Deposit | Y=Withdraw | R=Repair<br>
+        <b>Craft:</b> 1-9 | E=Engine | F=Fuel | C=Nav | L=Pad<br>
         F5 Save | F9 Load
     </div>
     
@@ -1312,6 +1324,8 @@ function setupInput() {
         if (e.key === '9') selectTool('mine');
         if (e.key.toLowerCase() === 'b') selectTool('base');
         if (e.key.toLowerCase() === 't') depositResources();
+        if (e.key.toLowerCase() === 'y') withdrawResources();
+        if (e.key.toLowerCase() === 'r' && !e.ctrlKey) repairBase();
         if (e.key.toLowerCase() === 'e') craftRocketPart('engine');
         if (e.key.toLowerCase() === 'f' && !e.ctrlKey) craftRocketPart('fuel');
         if (e.key.toLowerCase() === 'c' && !e.ctrlKey) craftRocketPart('computer');
@@ -1517,6 +1531,85 @@ window.depositResources = function() {
         spawnParticles(state.base.x, state.base.y, '#d29922', 10);
     } else {
         log("Nothing to deposit!");
+    }
+
+    updateUI();
+};
+
+// Withdraw resources from base
+window.withdrawResources = function() {
+    if (!state.base) {
+        log("Build a BASE first! (Press B)");
+        return;
+    }
+
+    if (!isNearBase()) {
+        log("Must be at BASE to withdraw!");
+        return;
+    }
+
+    const inv = state.player.inventory;
+    const storage = state.base.storage;
+    const capacity = MAX_INVENTORY_CAPACITY - getInventoryTotal();
+
+    if (capacity <= 0) {
+        log("Inventory full! Can't withdraw.");
+        return;
+    }
+
+    let withdrawn = 0;
+    const types = ['wood', 'stone', 'iron', 'crystal', 'debris'];
+
+    // Withdraw resources up to capacity
+    for (const type of types) {
+        if (storage[type] > 0 && withdrawn < capacity) {
+            const amount = Math.min(storage[type], capacity - withdrawn);
+            storage[type] -= amount;
+            inv[type] += amount;
+            withdrawn += amount;
+        }
+    }
+
+    if (withdrawn > 0) {
+        log(`Withdrew ${withdrawn} items from base!`);
+        spawnParticles(state.player.x, state.player.y, '#58a6ff', 10);
+    } else {
+        log("Base storage is empty!");
+    }
+
+    updateUI();
+};
+
+// Repair base using resources
+window.repairBase = function() {
+    if (!state.base) {
+        log("Build a BASE first! (Press B)");
+        return;
+    }
+
+    if (!isNearBase()) {
+        log("Must be at BASE to repair!");
+        return;
+    }
+
+    if (state.base.hp >= state.base.maxHp) {
+        log("Base is at full health!");
+        return;
+    }
+
+    const storage = state.base.storage;
+    // Repair cost: 5 wood + 5 stone per 100 HP
+    const repairCost = { wood: 5, stone: 5 };
+    const repairAmount = 100;
+
+    if (storage.wood >= repairCost.wood && storage.stone >= repairCost.stone) {
+        storage.wood -= repairCost.wood;
+        storage.stone -= repairCost.stone;
+        state.base.hp = Math.min(state.base.hp + repairAmount, state.base.maxHp);
+        log(`Base repaired! (+${repairAmount} HP)`);
+        spawnParticles(state.base.x, state.base.y, '#3fb950', 15);
+    } else {
+        log(`Need ${repairCost.wood}W ${repairCost.stone}S in storage to repair!`);
     }
 
     updateUI();

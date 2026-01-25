@@ -50,6 +50,8 @@ I am the only one left.
 | 1-9 | Craft items |
 | B | Build Spaceship Base |
 | T | Deposit resources at base |
+| Y | Withdraw resources from base |
+| R | Repair base (costs 5W 5S per 100HP) |
 | E | Craft Rocket Engine |
 | F | Craft Fuel Cell |
 | C | Craft Nav Computer |
