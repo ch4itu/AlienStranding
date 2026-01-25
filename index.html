@@ -222,6 +222,24 @@
             pointer-events: auto;
             display: none;
         }
+        #precise-toggle {
+            position: absolute;
+            bottom: 150px;
+            left: 30px;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            color: #8b949e;
+            font-size: 11px;
+            display: none;
+            pointer-events: auto;
+        }
+        #precise-toggle.active {
+            background: rgba(88, 166, 255, 0.3);
+            border-color: #58a6ff;
+            color: #58a6ff;
+        }
         .dpad-btn {
             position: absolute;
             width: 45px;
@@ -273,6 +291,7 @@
 
         @media (max-width: 768px) {
             #dpad, #action-btn { display: block; display: flex; }
+            #precise-toggle { display: block; }
             #controls-hint { display: none; }
             #log-panel { bottom: 160px; left: 10px; font-size: 11px; }
             .hud-panel { max-width: 98%; padding: 8px; }
@@ -439,13 +458,16 @@
     <div id="log-panel"></div>
 
     <div id="controls-hint">
-        WASD / Arrows to Move<br>
-        Space to Interact/Shoot<br>
-        1-9 to Craft | B Build Base<br>
-        T Deposit | F5 Save | F9 Load
+        <b>Movement:</b> Arrows/WASD (screen-relative)<br>
+        <b>Precise:</b> Shift + Arrows (single tile)<br>
+        <b>Action:</b> Space to Interact/Shoot<br>
+        <b>Build:</b> B=Base | T=Deposit | 1-9=Craft<br>
+        <b>Rocket:</b> E=Engine | F=Fuel | C=Nav | L=Pad<br>
+        F5 Save | F9 Load
     </div>
     
-    <!-- Mobile D-Pad -->
+    <!-- Mobile Controls -->
+    <div id="precise-toggle">Precise: OFF</div>
     <div id="dpad">
         <div class="dpad-btn dpad-up" data-key="ArrowUp"></div>
         <div class="dpad-btn dpad-down" data-key="ArrowDown"></div>
@@ -627,6 +649,7 @@ const state = {
     camera: { x: 0, y: 0 },
     screenShake: { intensity: 0, duration: 0 },
     keys: {},
+    mobilePreciseMode: false,
     hover: { x: -1, y: -1 },
     selectedTool: null,
     gameTime: 0,
@@ -1312,6 +1335,20 @@ function setupInput() {
     const actBtn = document.getElementById('action-btn');
     actBtn.addEventListener('touchstart', (e) => { e.preventDefault(); state.keys['Space'] = true; interact(); }, {passive: false});
     actBtn.addEventListener('touchend', (e) => { e.preventDefault(); state.keys['Space'] = false; }, {passive: false});
+
+    // Mobile precise mode toggle
+    const preciseToggle = document.getElementById('precise-toggle');
+    preciseToggle.addEventListener('click', () => {
+        state.mobilePreciseMode = !state.mobilePreciseMode;
+        preciseToggle.textContent = state.mobilePreciseMode ? 'Precise: ON' : 'Precise: OFF';
+        preciseToggle.classList.toggle('active', state.mobilePreciseMode);
+    });
+    preciseToggle.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        state.mobilePreciseMode = !state.mobilePreciseMode;
+        preciseToggle.textContent = state.mobilePreciseMode ? 'Precise: ON' : 'Precise: OFF';
+        preciseToggle.classList.toggle('active', state.mobilePreciseMode);
+    }, {passive: false});
 }
 
 // --- UI Toggle ---
@@ -1911,13 +1948,13 @@ function update(dt) {
     }
 
     // Player Move - Direct diagonal movement for intuitive screen-relative controls
-    // Hold Shift for single-tile cardinal movement (to reach alternate cells)
+    // Hold Shift (or mobile precise mode) for single-tile cardinal movement
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
-        const shiftHeld = state.keys['ShiftLeft'] || state.keys['ShiftRight'];
+        const preciseMode = state.keys['ShiftLeft'] || state.keys['ShiftRight'] || state.mobilePreciseMode;
 
-        if (shiftHeld) {
+        if (preciseMode) {
             // Single-tile cardinal movement (for precise positioning)
             // This allows reaching cells that diagonal movement can't
             if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
