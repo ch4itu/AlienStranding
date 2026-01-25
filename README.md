@@ -21,8 +21,8 @@ I am the only one left.
 
 ### Core Gameplay
 - **Win Condition:** Collect ship debris, build rocket parts, construct a launchpad, and **ESCAPE!**
-- **Infinite Procedural World:** Explore a massive 200x200 tile world with realistic biome generation
-- **Multiple Biomes:** Grasslands, Forests, Mountains, Beaches, Swamps, Snow/Tundra, Rivers, and Lakes
+- **Procedural World:** Explore a 200x200 tile world with terrain generated using layered Perlin noise
+- **Multiple Biomes:** Grasslands, Forests, Mountain Ranges, Beaches, Swamps, Snow/Tundra, Rivers, and Lakes
 - **Day/Night Survival Cycle:** The world darkens at night. Without a campfire, you will freeze to death.
 - **Dynamic Combat:** Fight off waves of alien creatures using melee attacks or craft high-tech weaponry
 

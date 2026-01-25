@@ -599,9 +599,11 @@ function resize() {
 
 // --- WORLD GENERATION ---
 function generateWorld() {
-    // Multi-layer noise for realistic terrain
     const centerX = WORLD_WIDTH / 2;
     const centerY = WORLD_HEIGHT / 2;
+
+    // Store elevation data for mountain rendering
+    state.elevationMap = [];
 
     // Debris scatter locations (crashed ship parts)
     const debrisLocations = [];
@@ -618,59 +620,61 @@ function generateWorld() {
         });
     }
 
+    // First pass: Generate base terrain with elevation
     for (let y = 0; y < WORLD_HEIGHT; y++) {
         state.map[y] = [];
+        state.elevationMap[y] = [];
         for (let x = 0; x < WORLD_WIDTH; x++) {
-            // Multiple noise octaves for realistic terrain
-            let e1 = Noise.noise(x * 0.02, y * 0.02); // Large continental features
-            let e2 = Noise.noise(x * 0.05, y * 0.05) * 0.5; // Medium features
-            let e3 = Noise.noise(x * 0.1, y * 0.1) * 0.25; // Small details
+            // Layered noise for natural terrain - lower frequencies for smoother landscape
+            let e1 = Noise.noise(x * 0.015, y * 0.015); // Very large continental shapes
+            let e2 = Noise.noise(x * 0.04, y * 0.04) * 0.4; // Medium landmass features
+            let e3 = Noise.noise(x * 0.08, y * 0.08) * 0.15; // Small details
 
-            // Temperature gradient (colder at edges, warmer in center)
-            const distFromCenter = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2));
-            const maxDist = Math.sqrt(centerX * centerX + centerY * centerY);
-            const temperature = 1 - (distFromCenter / maxDist) * 0.8 + Noise.noise(x * 0.03 + 200, y * 0.03 + 200) * 0.3;
+            // Mountain ridge noise - creates linear mountain ranges
+            const ridgeNoise = Math.abs(Noise.noise(x * 0.025 + 100, y * 0.02 + 100) - 0.5);
+            const mountainRidge = ridgeNoise < 0.08 ? (0.08 - ridgeNoise) * 8 : 0;
 
-            // Moisture (varies independently)
-            const moisture = Noise.noise(x * 0.025 + 500, y * 0.025 + 500);
+            let elevation = e1 + e2 + e3 + mountainRidge;
 
-            let elevation = e1 + e2 + e3; // Range roughly 0.0 - 1.75
+            // Island effect - gradual falloff at edges
+            const edgeX = Math.min(x, WORLD_WIDTH - x) / 40;
+            const edgeY = Math.min(y, WORLD_HEIGHT - y) / 40;
+            const edgeFalloff = Math.min(1, Math.min(edgeX, edgeY));
+            elevation *= edgeFalloff;
 
-            // Island effect - lower elevation at edges
-            const edgeDist = Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y) / 30;
-            elevation *= Math.min(1, edgeDist);
+            // Store elevation for rendering
+            state.elevationMap[y][x] = elevation;
 
-            let tile = TILES.WATER; // Default Ocean
+            // Temperature (affects biome selection)
+            const temperature = 0.5 + Noise.noise(x * 0.02 + 200, y * 0.02 + 200) * 0.5;
 
-            // Elevation-based biome selection
-            if (elevation > 1.3) {
-                // High mountains - snow if cold
-                tile = temperature < 0.4 ? TILES.SNOW : TILES.MOUNTAIN;
-            } else if (elevation > 1.1) {
+            // Moisture (affects vegetation)
+            const moisture = Noise.noise(x * 0.02 + 500, y * 0.02 + 500);
+
+            let tile = TILES.WATER; // Default: Ocean
+
+            // Elevation-based terrain selection
+            if (elevation > 1.2) {
                 tile = TILES.MOUNTAIN;
-            } else if (elevation > 0.5) {
-                // Mainland - biome depends on temperature and moisture
-                if (temperature < 0.35) {
+            } else if (elevation > 1.0) {
+                // Foothills/high ground - mix of mountain and grass
+                tile = temperature < 0.35 ? TILES.SNOW : TILES.MOUNTAIN;
+            } else if (elevation > 0.55) {
+                // Mainland
+                if (temperature < 0.3) {
                     tile = TILES.SNOW;
-                } else if (moisture > 0.65 && temperature > 0.5) {
+                } else if (moisture > 0.7 && elevation < 0.7) {
                     tile = TILES.SWAMP;
                 } else {
                     tile = TILES.GRASS;
                 }
-            } else if (elevation > 0.4) {
-                // Beach/transition zone
-                tile = TILES.SAND;
+            } else if (elevation > 0.45) {
+                tile = TILES.SAND; // Beach/coast
             }
 
-            // Rivers - carved through terrain using ridged noise
-            const riverNoise = Math.abs(Noise.noise(x * 0.035 + 50, y * 0.035 + 50) - 0.5);
-            const riverNoise2 = Math.abs(Noise.noise(x * 0.02 + 150, y * 0.05 + 150) - 0.5);
-            if ((riverNoise < 0.025 || riverNoise2 < 0.02) && elevation > 0.45 && elevation < 1.1) {
-                tile = TILES.WATER;
-            }
-
-            // Lakes in low areas
-            if (elevation > 0.5 && elevation < 0.55 && moisture > 0.7) {
+            // Single river using ridged noise
+            const riverNoise = Math.abs(Noise.noise(x * 0.03 + 50, y * 0.025 + 50) - 0.5);
+            if (riverNoise < 0.018 && elevation > 0.5 && elevation < 1.0) {
                 tile = TILES.WATER;
             }
 
@@ -678,7 +682,7 @@ function generateWorld() {
         }
     }
 
-    // Second pass: Add flora, resources, and smooth transitions
+    // Second pass: Add beaches and smooth coastlines
     for (let y = 1; y < WORLD_HEIGHT - 1; y++) {
         for (let x = 1; x < WORLD_WIDTH - 1; x++) {
             const tile = state.map[y][x];
@@ -691,40 +695,47 @@ function generateWorld() {
                         if (state.map[y + dy][x + dx] === TILES.WATER) nearWater = true;
                     }
                 }
-                if (nearWater && Math.random() < 0.4) {
+                if (nearWater) {
                     state.map[y][x] = TILES.SAND;
-                    continue;
                 }
             }
+        }
+    }
 
-            // Flora & Resources based on biome
+    // Third pass: Add sparse flora and resources
+    for (let y = 1; y < WORLD_HEIGHT - 1; y++) {
+        for (let x = 1; x < WORLD_WIDTH - 1; x++) {
+            const tile = state.map[y][x];
+
             if (tile === TILES.GRASS) {
-                const veg = Noise.noise(x * 0.12 + 100, y * 0.12 + 100);
-                const mineral = Noise.noise(x * 0.08 + 300, y * 0.08 + 300);
+                // Forest clusters - use noise for natural grouping, low density
+                const forestNoise = Noise.noise(x * 0.08 + 100, y * 0.08 + 100);
 
-                if (veg > 0.65) {
-                    // Forest clusters
-                    if (Math.random() < 0.6) state.map[y][x] = TILES.TREE;
-                } else if (mineral < 0.2) {
-                    // Mineral deposits in specific zones
+                if (forestNoise > 0.7) {
+                    // Dense forest area - but still sparse trees
+                    if (Math.random() < 0.25) state.map[y][x] = TILES.TREE;
+                } else if (forestNoise > 0.5) {
+                    // Light forest
+                    if (Math.random() < 0.08) state.map[y][x] = TILES.TREE;
+                }
+
+                // Mineral deposits - very sparse, clustered
+                const mineralNoise = Noise.noise(x * 0.06 + 300, y * 0.06 + 300);
+                if (mineralNoise < 0.15 && state.map[y][x] === TILES.GRASS) {
                     const res = Math.random();
-                    if (res < 0.08) state.map[y][x] = TILES.CRYSTAL;
-                    else if (res < 0.25) state.map[y][x] = TILES.IRON;
-                    else if (res < 0.5) state.map[y][x] = TILES.ROCK;
+                    if (res < 0.02) state.map[y][x] = TILES.CRYSTAL;
+                    else if (res < 0.08) state.map[y][x] = TILES.IRON;
+                    else if (res < 0.15) state.map[y][x] = TILES.ROCK;
                 }
             } else if (tile === TILES.SWAMP) {
-                // Swamps have trees and crystals
-                if (Math.random() < 0.3) state.map[y][x] = TILES.TREE;
+                // Swamps - occasional trees
+                if (Math.random() < 0.1) state.map[y][x] = TILES.TREE;
                 else if (Math.random() < 0.05) state.map[y][x] = TILES.CRYSTAL;
             } else if (tile === TILES.SNOW) {
-                // Snow has rocks and rare crystals
-                if (Math.random() < 0.15) state.map[y][x] = TILES.ROCK;
-                else if (Math.random() < 0.03) state.map[y][x] = TILES.CRYSTAL;
-            } else if (tile === TILES.MOUNTAIN) {
-                // Mountains have iron and stone
-                if (Math.random() < 0.2) state.map[y][x] = TILES.IRON;
-                else if (Math.random() < 0.3) state.map[y][x] = TILES.ROCK;
+                // Snow - sparse rocks only
+                if (Math.random() < 0.03) state.map[y][x] = TILES.ROCK;
             }
+            // Note: Mountains stay as mountains - resources found at their base
         }
     }
 
@@ -1808,17 +1819,69 @@ function drawBlock(x, y, z, colorTop, colorSide, height) {
     }
 }
 
+function drawMountain(x, y) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+
+    // Get elevation for this tile to vary mountain height
+    const elevation = state.elevationMap && state.elevationMap[y] ? state.elevationMap[y][x] : 1.2;
+    const hash = getHash(x, y);
+
+    // Base height varies with elevation
+    const baseHeight = 15 + (elevation - 1.0) * 30 + hash * 10;
+    const peakHeight = baseHeight + 10 + hash * 15;
+
+    // Draw base/foothills
+    ctx.fillStyle = COLORS.MOUNTAIN_SIDE;
+    ctx.beginPath();
+    ctx.moveTo(isoX - ISO_WIDTH / 2 - 4, isoY - ISO_HEIGHT / 2);
+    ctx.lineTo(isoX + ISO_WIDTH / 2 + 4, isoY - ISO_HEIGHT / 2);
+    ctx.lineTo(isoX + ISO_WIDTH / 2, isoY);
+    ctx.lineTo(isoX - ISO_WIDTH / 2, isoY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw mountain body (left slope)
+    ctx.fillStyle = '#4a525a';
+    ctx.beginPath();
+    ctx.moveTo(isoX - ISO_WIDTH / 2 - 2, isoY - ISO_HEIGHT / 2);
+    ctx.lineTo(isoX - 2, isoY - peakHeight);
+    ctx.lineTo(isoX, isoY - ISO_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Draw mountain body (right slope) - lighter for 3D effect
+    ctx.fillStyle = COLORS.MOUNTAIN_TOP;
+    ctx.beginPath();
+    ctx.moveTo(isoX + ISO_WIDTH / 2 + 2, isoY - ISO_HEIGHT / 2);
+    ctx.lineTo(isoX + 2, isoY - peakHeight);
+    ctx.lineTo(isoX, isoY - ISO_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    // Snow cap on high peaks
+    if (elevation > 1.15 || hash > 0.7) {
+        ctx.fillStyle = '#e6edf3';
+        ctx.beginPath();
+        ctx.moveTo(isoX, isoY - peakHeight);
+        ctx.lineTo(isoX - 6, isoY - peakHeight + 8);
+        ctx.lineTo(isoX + 6, isoY - peakHeight + 8);
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
 function drawTree(x, y) {
     const isoX = (x - y) * (ISO_WIDTH / 2);
     const isoY = (x + y) * (ISO_HEIGHT / 2);
     const hash = getHash(x, y);
     const type = Math.floor(hash * 3);
     const scale = 0.7 + hash * 0.8;
-    
+
     // Trunk
     ctx.fillStyle = COLORS.TREE_TRUNK;
     ctx.fillRect(isoX - 3 * scale, isoY - 20 * scale, 6 * scale, 20 * scale);
-    
+
     if (type === 0) { // Cluster Oak (Pink)
         ctx.fillStyle = COLORS.TREE_ALIEN;
         ctx.beginPath(); ctx.arc(isoX, isoY - 30 * scale, 12 * scale, 0, Math.PI*2); ctx.fill();
@@ -2341,7 +2404,7 @@ function draw() {
             if (tile === TILES.WATER) drawBlock(x, y, -5, COLORS.WATER_TOP, COLORS.WATER_SIDE, 0);
             else if (tile === TILES.SAND) drawBlock(x, y, 0, COLORS.SAND_TOP, COLORS.SAND_SIDE, 4);
             else if (tile === TILES.FLOOR) drawBlock(x, y, 0, COLORS.FLOOR_TOP, COLORS.FLOOR_SIDE, 4);
-            else if (tile === TILES.MOUNTAIN) drawBlock(x, y, 0, COLORS.MOUNTAIN_TOP, COLORS.MOUNTAIN_SIDE, 24);
+            else if (tile === TILES.MOUNTAIN) drawMountain(x, y);
             else if (tile === TILES.SWAMP) drawBlock(x, y, -2, COLORS.SWAMP_TOP, COLORS.SWAMP_SIDE, 2);
             else if (tile === TILES.SNOW) drawBlock(x, y, 0, COLORS.SNOW_TOP, COLORS.SNOW_SIDE, 4);
             else if (tile === TILES.LAUNCHPAD) drawBlock(x, y, 0, '#424a53', '#21262d', 6);
