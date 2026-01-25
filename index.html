@@ -1910,21 +1910,30 @@ function update(dt) {
         }
     }
 
-    // Player Move - Intuitive isometric controls
-    // Each arrow key maps to one visual diagonal direction
+    // Player Move - True screen-relative controls
+    // Pressing Right moves horizontally right on screen, Up moves vertically up, etc.
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
 
-        // Map arrow keys to visual directions on screen:
-        // Up    → upper-left  (world -X)
-        // Down  → lower-right (world +X)
-        // Left  → lower-left  (world +Y)
-        // Right → upper-right (world -Y)
-        if (state.keys['ArrowUp'] || state.keys['KeyW']) dx = -1;
-        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dx = 1;
-        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dy = 1;
-        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dy = -1;
+        // Use move counter to alternate directions for horizontal/vertical screen movement
+        if (state.player.moveStep === undefined) state.player.moveStep = 0;
+        const step = state.player.moveStep % 2;
+
+        // True screen directions by alternating world moves:
+        // Right on screen = alternate +X (down-right) and -Y (up-right)
+        // Left on screen  = alternate -X (up-left) and +Y (down-left)
+        // Up on screen    = alternate -X (up-left) and -Y (up-right)
+        // Down on screen  = alternate +X (down-right) and +Y (down-left)
+        if (state.keys['ArrowRight'] || state.keys['KeyD']) {
+            if (step === 0) dx = 1; else dy = -1;
+        } else if (state.keys['ArrowLeft'] || state.keys['KeyA']) {
+            if (step === 0) dx = -1; else dy = 1;
+        } else if (state.keys['ArrowUp'] || state.keys['KeyW']) {
+            if (step === 0) dx = -1; else dy = -1;
+        } else if (state.keys['ArrowDown'] || state.keys['KeyS']) {
+            if (step === 0) dx = 1; else dy = 1;
+        }
 
         if (dx !== 0 || dy !== 0) {
             const targetX = state.player.x + dx;
@@ -1944,9 +1953,11 @@ function update(dt) {
                     }
                 }
                 state.player.lastMoveTime = now;
+                state.player.moveStep++; // Alternate direction for next move
             } else {
                 interactWithTile(targetX, targetY);
                 state.player.lastMoveTime = now + 150;
+                state.player.moveStep++; // Alternate even when blocked
             }
         }
     }

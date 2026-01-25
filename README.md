@@ -20,7 +20,7 @@ I am the only one left.
 ## 🎮 Key Features
 
 ### Core Gameplay
-- **Win Condition:** Collect ship debris, build rocket parts, construct a launchpad, and **ESCAPE!**
+- **Win Condition:** Build a base, collect ship debris, deposit resources, craft rocket parts, and **ESCAPE!**
 - **Procedural World:** Explore a 200x200 tile world with terrain generated using layered Perlin noise
 - **Multiple Biomes:** Grasslands, Forests, Mountain Ranges, Beaches, Swamps, Snow/Tundra, Rivers, and Lakes
 - **Day/Night Survival Cycle:** The world darkens at night. Without a campfire, you will freeze to death.
@@ -29,7 +29,9 @@ I am the only one left.
 ### Advanced Features
 - **Realistic Character Animation:** Human-like walking gait with proper leg articulation, arm swing, and head bob
 - **Boss Battles:** Every 5 days, a devastating Titan boss spawns. Defeat it for massive loot!
-- **Base Building:** Construct bridges, plasma barriers, automated turrets, and land mines
+- **Base Building:** Build a spaceship base, then construct bridges, plasma barriers, automated turrets, and land mines
+- **Inventory System:** Carry up to 30 items at a time. Deposit resources at your base for storage
+- **Horde Attacks:** When aliens discover your base, they launch waves of attacks. Defend your base!
 - **Save/Load System:** Progress auto-saves on level up. Manual save/load with F5/F9
 - **Resource Respawn:** Resources regenerate every 3 days for sustainable gameplay
 - **Minimap:** Real-time minimap shows position, structures, debris, and threats
@@ -42,9 +44,11 @@ I am the only one left.
 
 | Key | Action |
 | --- | --- |
-| W/A/S/D or Arrows | Movement |
+| W/A/S/D or Arrows | Movement (screen-relative: up=up, right=right, etc.) |
 | Space / Left Click | Interact / Attack / Shoot |
 | 1-9 | Craft items |
+| B | Build Spaceship Base |
+| T | Deposit resources at base |
 | E | Craft Rocket Engine |
 | F | Craft Fuel Cell |
 | C | Craft Nav Computer |
@@ -76,15 +80,18 @@ Manage your resources (Wood, Stone, Iron, Crystal, Debris) to craft essential ge
 | 8 | Speed Boots | 15 Iron, 5 Crystal | +50% movement speed |
 | 9 | Land Mine | 10 Iron, 5 Stone | Trap that explodes on enemy contact |
 
-### Rocket Parts (Win Condition)
+### Base & Rocket Parts (Win Condition)
 
 | Key | Part | Cost | Requirement |
 | --- | --- | --- | --- |
+| B | Spaceship Base | 10 Wood, 10 Stone, 5 Iron | Required for rocket parts |
 | - | Hull Schematic | - | Collect 10 Ship Debris |
-| E | Rocket Engine | 50 Iron, 20 Crystal | Hull required |
-| F | Fuel Cell | 30 Iron, 30 Crystal | Hull required |
-| C | Nav Computer | 20 Iron, 40 Crystal | Hull required |
+| E | Rocket Engine | 50 Iron, 20 Crystal | Base + Hull required |
+| F | Fuel Cell | 30 Iron, 30 Crystal | Base + Hull required |
+| C | Nav Computer | 20 Iron, 40 Crystal | Base + Hull required |
 | L | Launchpad | Free | All parts required |
+
+**Note:** Rocket parts are crafted using resources stored in your base, not your inventory!
 
 ## 👾 Alien Fauna (Enemies)
 
@@ -127,11 +134,15 @@ The local wildlife is hostile. Tread carefully.
 ## 🎯 How to Win
 
 1. **Survive the first night** - Build a campfire immediately!
-2. **Explore and gather** - Find the crash site and collect 10 debris pieces
-3. **Build defenses** - Turrets and walls protect you while gathering
-4. **Craft rocket parts** - Engine (50I, 20C), Fuel (30I, 30C), Computer (20I, 40C)
-5. **Build the launchpad** - Place it anywhere safe
-6. **ESCAPE!** - Walk onto the launchpad to trigger launch sequence
+2. **Gather initial resources** - Collect wood, stone, and iron (max 30 items at a time)
+3. **Build your base** - Press B to construct a spaceship base (10 Wood, 10 Stone, 5 Iron)
+4. **Deposit resources** - Stand near base and press T to transfer items to base storage
+5. **Explore and gather debris** - Find the crash site and collect 10 debris pieces
+6. **Defend against hordes** - When aliens spot your base, waves of enemies attack!
+7. **Build defenses** - Turrets and plasma walls protect your base
+8. **Craft rocket parts** - Engine (50I, 20C), Fuel (30I, 30C), Computer (20I, 40C) - uses base storage
+9. **Build the launchpad** - Place it anywhere safe
+10. **ESCAPE!** - Walk onto the launchpad to trigger launch sequence
 
 ## 🚀 How to Run
 
@@ -142,6 +153,10 @@ The local wildlife is hostile. Tread carefully.
 
 ## 📊 Tips & Strategies
 
+- **Build your base early** - You need it to craft rocket parts!
+- **Watch your inventory** - You can only carry 30 items. Deposit often at your base
+- **Base shows on minimap** - Look for the pulsing orange marker
+- **Defend your base** - Hordes attack when aliens discover it. Build turrets!
 - **Debris glows blue** on the minimap - use it to find crash sites
 - **Titans drop massive loot** - worth the risk to fight them
 - **Exploders can chain-react** - use this against enemy groups!
