@@ -185,6 +185,33 @@
             opacity: 0.6;
             color: #8b949e;
         }
+
+        #vignette {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 40%, rgba(0,0,0,0) 0%, rgba(0,0,0,0.1) 55%, rgba(0,0,0,0.45) 100%);
+            mix-blend-mode: screen;
+        }
+
+        .debris-meter {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 6px;
+            border-radius: 6px;
+            border: 1px solid rgba(88, 166, 255, 0.6);
+            background: rgba(88, 166, 255, 0.12);
+            color: #c9d1d9;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            box-shadow: 0 0 10px rgba(88, 166, 255, 0.25);
+        }
+        .debris-meter strong {
+            color: #58a6ff;
+            font-weight: bold;
+        }
         
         #dpad {
             position: absolute;
@@ -251,6 +278,7 @@
 
 <canvas id="gameCanvas"></canvas>
 <div id="cold-overlay"></div>
+<div id="vignette"></div>
 
 <div id="ui-layer">
     <div class="hud-panel">
@@ -276,6 +304,7 @@
             <span id="objective-text">Gather 10 Wood</span>
             <span id="streak-text">Streak x0</span>
             <span id="kills-text" style="color: #da3633;">☠ 0</span>
+            <span class="debris-meter">Debris <strong id="debris-progress">0/10</strong></span>
         </div>
         
         <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
@@ -559,7 +588,9 @@ const state = {
     objectivePhase: 0,
     lastTime: 0,
     lastResourceRespawn: 0,
-    titanSpawned: false
+    titanSpawned: false,
+    atmosphereParticles: [],
+    atmosphereWind: { x: 8, y: 4 }
 };
 
 // --- INITIALIZATION ---
@@ -576,6 +607,7 @@ function init() {
     setupInput();
     generateWorld();
     updateObjective();
+    initAtmosphere();
     
     // Safety check for timer
     state.lastTime = performance.now();
@@ -595,12 +627,27 @@ function resize() {
     canvas.height = window.innerHeight;
     lightCanvas.width = canvas.width;
     lightCanvas.height = canvas.height;
+    initAtmosphere();
+}
+
+function initAtmosphere() {
+    const particleCount = Math.min(120, Math.floor((canvas.width * canvas.height) / 14000));
+    state.atmosphereParticles = Array.from({ length: particleCount }, () => {
+        return {
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            size: 0.6 + Math.random() * 1.4,
+            alpha: 0.08 + Math.random() * 0.12,
+            drift: 0.3 + Math.random() * 0.8
+        };
+    });
 }
 
 // --- WORLD GENERATION ---
 function generateWorld() {
     const centerX = WORLD_WIDTH / 2;
     const centerY = WORLD_HEIGHT / 2;
+    const islandBias = 0.15 + Math.random() * 0.45;
 
     // Store elevation data for mountain rendering
     state.elevationMap = [];
@@ -611,7 +658,7 @@ function generateWorld() {
     const crashSiteY = Math.floor(WORLD_HEIGHT * 0.3 + Math.random() * WORLD_HEIGHT * 0.4);
 
     // Generate debris trail from crash
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 24; i++) {
         const angle = Math.random() * Math.PI * 2;
         const dist = 10 + Math.random() * 40;
         debrisLocations.push({
@@ -636,11 +683,11 @@ function generateWorld() {
 
             let elevation = e1 + e2 + e3 + mountainRidge;
 
-            // Island effect - gradual falloff at edges
+            // Island effect - gradual falloff at edges (blended for variety)
             const edgeX = Math.min(x, WORLD_WIDTH - x) / 40;
             const edgeY = Math.min(y, WORLD_HEIGHT - y) / 40;
             const edgeFalloff = Math.min(1, Math.min(edgeX, edgeY));
-            elevation *= edgeFalloff;
+            elevation *= (1 - islandBias) + islandBias * edgeFalloff;
 
             // Store elevation for rendering
             state.elevationMap[y][x] = elevation;
@@ -751,6 +798,9 @@ function generateWorld() {
 
     // Find spawn point near crash site
     const spawnPoint = findSpawnPointNear(crashSiteX, crashSiteY);
+    ensureSafeZone(spawnPoint.x, spawnPoint.y, 7);
+    ensureLandPaths(spawnPoint.x, spawnPoint.y, 3);
+    ensureDebrisAccess(debrisLocations);
     state.player.x = spawnPoint.x;
     state.player.y = spawnPoint.y;
     state.player.isoX = spawnPoint.x;
@@ -759,6 +809,88 @@ function generateWorld() {
     state.camera.y = (spawnPoint.x + spawnPoint.y) * (ISO_HEIGHT / 2);
 
     for (let i = 0; i < 50; i++) spawnEntity();
+}
+
+function ensureSafeZone(cx, cy, radius) {
+    for (let y = cy - radius; y <= cy + radius; y++) {
+        for (let x = cx - radius; x <= cx + radius; x++) {
+            if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) continue;
+            const dist = Math.abs(cx - x) + Math.abs(cy - y);
+            if (dist <= radius) {
+                const tile = state.map[y][x];
+                if (tile === TILES.WATER || tile === TILES.MOUNTAIN) {
+                    state.map[y][x] = tile === TILES.WATER ? TILES.SAND : TILES.GRASS;
+                }
+            }
+        }
+    }
+}
+
+function ensureLandPaths(startX, startY, count) {
+    for (let i = 0; i < count; i++) {
+        const edge = Math.random();
+        let targetX = startX;
+        let targetY = startY;
+        if (edge < 0.25) {
+            targetX = 2 + Math.floor(Math.random() * (WORLD_WIDTH - 4));
+            targetY = 2;
+        } else if (edge < 0.5) {
+            targetX = WORLD_WIDTH - 3;
+            targetY = 2 + Math.floor(Math.random() * (WORLD_HEIGHT - 4));
+        } else if (edge < 0.75) {
+            targetX = 2 + Math.floor(Math.random() * (WORLD_WIDTH - 4));
+            targetY = WORLD_HEIGHT - 3;
+        } else {
+            targetX = 2;
+            targetY = 2 + Math.floor(Math.random() * (WORLD_HEIGHT - 4));
+        }
+        carveLandPath(startX, startY, targetX, targetY);
+    }
+}
+
+function carveLandPath(x0, y0, x1, y1) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+    for (let i = 0; i <= steps; i++) {
+        const x = Math.round(x0 + (dx * i) / steps);
+        const y = Math.round(y0 + (dy * i) / steps);
+        if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) continue;
+        const tile = state.map[y][x];
+        if (tile === TILES.WATER || tile === TILES.MOUNTAIN) {
+            state.map[y][x] = tile === TILES.WATER ? TILES.SAND : TILES.GRASS;
+        }
+    }
+}
+
+function ensureDebrisAccess(locations) {
+    locations.forEach(loc => {
+        if (loc.x <= 0 || loc.x >= WORLD_WIDTH || loc.y <= 0 || loc.y >= WORLD_HEIGHT) return;
+        if (state.map[loc.y][loc.x] !== TILES.DEBRIS) return;
+        let hasAccess = false;
+        for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const nx = loc.x + dx;
+                const ny = loc.y + dy;
+                if (nx < 0 || nx >= WORLD_WIDTH || ny < 0 || ny >= WORLD_HEIGHT) continue;
+                if (isWalkable(nx, ny)) {
+                    hasAccess = true;
+                    break;
+                }
+            }
+            if (hasAccess) break;
+        }
+        if (!hasAccess) {
+            const nx = Math.max(0, Math.min(WORLD_WIDTH - 1, loc.x + (Math.random() < 0.5 ? 1 : -1)));
+            const ny = Math.max(0, Math.min(WORLD_HEIGHT - 1, loc.y + (Math.random() < 0.5 ? 1 : -1)));
+            if (state.map[ny][nx] === TILES.WATER) {
+                state.map[ny][nx] = TILES.SAND;
+            } else if (state.map[ny][nx] === TILES.MOUNTAIN) {
+                state.map[ny][nx] = TILES.GRASS;
+            }
+        }
+    });
 }
 
 function findSpawnPointNear(targetX, targetY) {
@@ -1383,6 +1515,7 @@ function update(dt) {
     state.player.moving = moveDist > 0.05;
     
     state.gameTime += dt * 1000;
+    updateAtmosphere(dt);
     if (state.gameTime > DAY_LENGTH) {
         state.gameTime = 0;
         state.dayCount++;
@@ -1631,7 +1764,7 @@ function update(dt) {
 function isWalkable(x, y) {
     if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return false;
     const tile = state.map[y][x];
-    return [TILES.GRASS, TILES.SAND, TILES.FLOOR, TILES.SWAMP, TILES.SNOW, TILES.LAUNCHPAD].includes(tile);
+    return [TILES.GRASS, TILES.SAND, TILES.FLOOR, TILES.SWAMP, TILES.SNOW, TILES.LAUNCHPAD, TILES.DEBRIS].includes(tile);
 }
 
 function getEntityAt(x, y) {
@@ -1641,6 +1774,11 @@ function getEntityAt(x, y) {
 function interact() {
     if (state.selectedTool === 'gun') {
         shoot(state.player.x, state.player.y);
+        return;
+    }
+
+    if (state.map[state.player.y]?.[state.player.x] === TILES.DEBRIS) {
+        collectDebris(state.player.x, state.player.y);
         return;
     }
 
@@ -1683,20 +1821,25 @@ function interactWithTile(x, y) {
         log(`+${1*yieldMult} Crystal`);
         gainXp(20);
     } else if (tile === TILES.DEBRIS) {
-        state.player.inventory.debris += 1;
-        spawnParticles(x, y, COLORS.DEBRIS_GLOW, 10);
-        spawnParticles(x, y, '#ff6b35', 5);
-        state.map[y][x] = TILES.GRASS;
-        log(`+1 Ship Debris (${state.player.inventory.debris}/10)`);
-        gainXp(30);
-        // Check for rocket part discovery
-        if (state.player.inventory.debris >= 10 && !state.player.rocketParts.hull) {
-            state.player.rocketParts.hull = true;
-            log("HULL SCHEMATIC RECOVERED!");
-            state.screenShake = { intensity: 10, duration: 300 };
-        }
+        collectDebris(x, y);
     }
     updateUI();
+}
+
+function collectDebris(x, y) {
+    if (state.map[y]?.[x] !== TILES.DEBRIS) return;
+    state.player.inventory.debris += 1;
+    spawnParticles(x, y, COLORS.DEBRIS_GLOW, 10);
+    spawnParticles(x, y, '#ff6b35', 5);
+    state.map[y][x] = TILES.GRASS;
+    log(`+1 Ship Debris (${state.player.inventory.debris}/10)`);
+    gainXp(30);
+    // Check for rocket part discovery
+    if (state.player.inventory.debris >= 10 && !state.player.rocketParts.hull) {
+        state.player.rocketParts.hull = true;
+        log("HULL SCHEMATIC RECOVERED!");
+        state.screenShake = { intensity: 10, duration: 300 };
+    }
 }
 
 function attackEntity(ent) {
@@ -1974,53 +2117,70 @@ function drawDebris(x, y) {
     drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
 
     // Debris glow effect
-    const pulse = (Math.sin(Date.now() / 500 + x + y) + 1) / 2 * 0.3 + 0.2;
+    const pulse = (Math.sin(Date.now() / 380 + x + y) + 1) / 2 * 0.4 + 0.25;
     ctx.fillStyle = `rgba(88, 166, 255, ${pulse})`;
     ctx.beginPath();
-    ctx.arc(isoX, isoY - 8, 15, 0, Math.PI * 2);
+    ctx.arc(isoX, isoY - 10, 20, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = `rgba(88, 166, 255, ${pulse + 0.1})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(isoX, isoY - 10, 26, 0, Math.PI * 2);
+    ctx.stroke();
 
     // Different debris types
     ctx.fillStyle = COLORS.DEBRIS_TOP;
     if (type === 0) {
         // Hull panel
-        ctx.fillRect(isoX - 10, isoY - 15, 20, 12);
+        ctx.fillRect(isoX - 14, isoY - 18, 28, 14);
         ctx.fillStyle = '#424a53';
-        ctx.fillRect(isoX - 8, isoY - 13, 6, 3);
-        ctx.fillRect(isoX + 2, isoY - 13, 6, 3);
+        ctx.fillRect(isoX - 10, isoY - 15, 8, 4);
+        ctx.fillRect(isoX + 2, isoY - 15, 8, 4);
     } else if (type === 1) {
         // Engine part
         ctx.beginPath();
-        ctx.arc(isoX, isoY - 10, 8, 0, Math.PI * 2);
+        ctx.arc(isoX, isoY - 12, 10, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ff6b35';
         ctx.beginPath();
-        ctx.arc(isoX, isoY - 10, 4, 0, Math.PI * 2);
+        ctx.arc(isoX, isoY - 12, 5, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 2) {
         // Circuit board
-        ctx.fillRect(isoX - 8, isoY - 12, 16, 10);
+        ctx.fillRect(isoX - 10, isoY - 14, 20, 12);
         ctx.strokeStyle = '#58a6ff';
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let i = 0; i < 3; i++) {
-            ctx.moveTo(isoX - 6 + i * 5, isoY - 11);
-            ctx.lineTo(isoX - 6 + i * 5, isoY - 4);
+            ctx.moveTo(isoX - 8 + i * 6, isoY - 12);
+            ctx.lineTo(isoX - 8 + i * 6, isoY - 4);
         }
         ctx.stroke();
     } else {
         // Twisted metal
         ctx.beginPath();
-        ctx.moveTo(isoX - 8, isoY - 5);
-        ctx.lineTo(isoX, isoY - 18);
-        ctx.lineTo(isoX + 8, isoY - 8);
-        ctx.lineTo(isoX + 3, isoY - 5);
+        ctx.moveTo(isoX - 10, isoY - 6);
+        ctx.lineTo(isoX, isoY - 22);
+        ctx.lineTo(isoX + 10, isoY - 9);
+        ctx.lineTo(isoX + 4, isoY - 5);
         ctx.closePath();
         ctx.fill();
     }
 
+    // Beacon mast
+    ctx.strokeStyle = '#c9d1d9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(isoX + 2, isoY - 22);
+    ctx.lineTo(isoX + 6, isoY - 34);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255, 221, 87, ${pulse})`;
+    ctx.beginPath();
+    ctx.arc(isoX + 6, isoY - 36, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
     // Sparking effect
-    if (Math.random() < 0.02) {
+    if (Math.random() < 0.05) {
         spawnParticles(x, y, '#58a6ff', 2);
     }
 }
@@ -2555,6 +2715,9 @@ function draw() {
                 if (state.map[y] && state.map[y][x] === TILES.CRYSTAL) {
                     const pos = isoToScreen(x, y, cx, cy, state.camera);
                     drawLight(lightCtx, pos.x, pos.y - 10, 40);
+                } else if (state.map[y] && state.map[y][x] === TILES.DEBRIS) {
+                    const pos = isoToScreen(x, y, cx, cy, state.camera);
+                    drawLight(lightCtx, pos.x, pos.y - 15, 70);
                 }
             }
         }
@@ -2566,6 +2729,8 @@ function draw() {
     } else {
         document.getElementById('time-display').innerText = `Cycle ${state.dayCount} - SOL`;
     }
+
+    drawAtmosphere(darkness);
 
     // Draw Minimap
     drawMinimap();
@@ -2660,6 +2825,44 @@ function isoToScreen(x, y, cx, cy, cam) {
     };
 }
 
+function updateAtmosphere(dt) {
+    const windShift = Math.sin(state.gameTime / 4000) * 2;
+    state.atmosphereWind.x = 6 + windShift;
+    state.atmosphereWind.y = 2 + Math.cos(state.gameTime / 5000) * 1.5;
+
+    state.atmosphereParticles.forEach(p => {
+        p.x += (state.atmosphereWind.x * p.drift) * dt * 10;
+        p.y += (state.atmosphereWind.y * p.drift) * dt * 10;
+        if (p.x > canvas.width + 20) p.x = -20;
+        if (p.y > canvas.height + 20) p.y = -20;
+        if (p.x < -20) p.x = canvas.width + 20;
+        if (p.y < -20) p.y = canvas.height + 20;
+    });
+}
+
+function drawAtmosphere(darkness) {
+    if (!state.atmosphereParticles.length) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const baseAlpha = 0.6 + darkness * 0.6;
+    state.atmosphereParticles.forEach(p => {
+        ctx.fillStyle = `rgba(140, 180, 255, ${p.alpha * baseAlpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.restore();
+
+    ctx.save();
+    const mist = ctx.createLinearGradient(0, canvas.height, 0, canvas.height * 0.4);
+    mist.addColorStop(0, `rgba(6, 10, 18, ${0.35 + darkness * 0.35})`);
+    mist.addColorStop(1, 'rgba(6, 10, 18, 0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, canvas.height * 0.4, canvas.width, canvas.height * 0.6);
+    ctx.restore();
+}
+
 function log(msg) {
     const panel = document.getElementById('log-panel');
     if (!panel) return;
@@ -2749,6 +2952,7 @@ function updateUI() {
     document.getElementById('iron-count').innerText = state.player.inventory.iron;
     document.getElementById('crystal-count').innerText = state.player.inventory.crystal;
     document.getElementById('debris-count').innerText = state.player.inventory.debris;
+    document.getElementById('debris-progress').innerText = `${state.player.inventory.debris}/10`;
 
     document.getElementById('btn-campfire').classList.toggle('active', state.selectedTool === 'campfire');
     document.getElementById('btn-bridge').classList.toggle('active', state.selectedTool === 'bridge');
