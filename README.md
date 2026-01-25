@@ -21,7 +21,12 @@ I have my multi-tool and my suit. I must gather resources, build defenses, and e
 - **Isometric Graphics:** A retro-styled 2.5D visual engine built from scratch using HTML5 Canvas.
 - **Day/Night Survival Cycle:** The world darkens at night. Without a light source (Campfire), you will freeze to death.
 - **Dynamic Combat:** Fight off waves of alien creatures using melee attacks or craft high-tech weaponry.
-- **Base Building:** Construct bridges, plasma barriers, and automated turrets to secure your position.
+- **Base Building:** Construct bridges, plasma barriers, automated turrets, and land mines to secure your position.
+- **Boss Battles:** Every 5 days, a devastating Titan boss spawns. Defeat it for massive loot rewards!
+- **Save/Load System:** Your progress is automatically saved on level up. Manual save/load with F5/F9.
+- **Resource Respawn:** Resources regenerate every 3 days, ensuring long-term survival is sustainable.
+- **Minimap:** A real-time minimap shows your position, structures, and nearby threats.
+- **Screen Shake:** Visceral feedback when taking damage or witnessing explosions.
 - **Mobile Friendly:** Fully responsive design with on-screen touch controls (D-Pad and Action buttons) for play on smartphones and tablets.
 
 ## 🕹️ Controls
@@ -30,8 +35,10 @@ I have my multi-tool and my suit. I must gather resources, build defenses, and e
 
 - **Movement:** W, A, S, D or Arrow Keys.
 - **Interact / Attack:** Move into an enemy to melee punch, or use Space / Left Click.
-- **Select Tool:** Keys 1 through 7.
+- **Select Tool:** Keys 1 through 9.
 - **Shoot:** Select the Pulse Rifle (7) and click or press Space.
+- **Save Game:** F5
+- **Load Game:** F9
 
 ### Mobile
 
@@ -52,6 +59,8 @@ Manage your resources (Wood, Stone, Iron, Crystal) to craft essential gear. Togg
 | 5 | Sentry Turret | 20 Iron, 10 Crystal | Automatically shoots plasma bolts at nearby enemies. |
 | 6 | Mining Drill | 30 Iron, 10 Crystal | Passive upgrade. Permanently doubles resource gathering yield. |
 | 7 | Pulse Rifle | 30 Iron, 15 Crystal | Ranged weapon. Shoots high-damage energy bolts. |
+| 8 | Speed Boots | 15 Iron, 5 Crystal | Passive upgrade. Increases movement speed by 50%. |
+| 9 | Land Mine | 10 Iron, 5 Stone | Placeable trap. Explodes when enemies walk over it, dealing area damage. |
 
 ## 👾 Alien Fauna (Enemies)
 
@@ -61,7 +70,9 @@ The local wildlife is hostile. Tread carefully.
 - **Swarmer:** (Yellow) - Very small and fast. Low health but hard to hit.
 - **Spitter:** (Orange) - Stationary ranged unit. Spits acid from a distance.
 - **Stalker:** (Cyan) - Spiky, fast hunter. Closes the gap quickly. High damage.
+- **Exploder:** (Orange/Red Glow) - Volatile creature that explodes on death, dealing area damage. Use ranged attacks!
 - **Goliath:** (Dark Green) - Massive, armored brute. Very high HP and damage. Avoid melee combat.
+- **TITAN (Boss):** (Dark Purple) - Colossal armored monstrosity. Spawns every 5 days. Defeating it grants 200 XP and bonus resources (10 Crystal, 20 Iron).
 
 ## 🌍 Resources
 

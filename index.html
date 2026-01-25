@@ -275,6 +275,7 @@
             <span id="objective-label">Objective</span>
             <span id="objective-text">Gather 10 Wood</span>
             <span id="streak-text">Streak x0</span>
+            <span id="kills-text" style="color: #da3633;">☠ 0</span>
         </div>
         
         <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
@@ -332,6 +333,18 @@
                     <span class="craft-name">Pulse Rifle</span>
                     <span class="craft-cost">30I 15C</span>
                 </div>
+                <div class="craft-btn" id="btn-boots" onclick="craftBoots()">
+                    <span class="craft-key">8</span>
+                    <span class="craft-icon">👟</span>
+                    <span class="craft-name">Speed Boots</span>
+                    <span class="craft-cost">15I 5C</span>
+                </div>
+                <div class="craft-btn" id="btn-mine" onclick="selectTool('mine')">
+                    <span class="craft-key">9</span>
+                    <span class="craft-icon">💣</span>
+                    <span class="craft-name">Land Mine</span>
+                    <span class="craft-cost">10I 5S</span>
+                </div>
             </div>
         </div>
     </div>
@@ -341,7 +354,8 @@
     <div id="controls-hint">
         WASD / Arrows to Move<br>
         Space to Interact/Shoot<br>
-        1-7 to Craft
+        1-9 to Craft<br>
+        F5 Save | F9 Load
     </div>
     
     <!-- Mobile D-Pad -->
@@ -407,12 +421,13 @@ const TILES = {
     TREE: 3,
     ROCK: 4,
     FLOOR: 5,
-    WALL: 6, 
+    WALL: 6,
     CAMPFIRE: 7,
     TURRET: 8,
     IRON: 9,
     CRYSTAL: 10,
-    MOUNTAIN: 11
+    MOUNTAIN: 11,
+    MINE: 12
 };
 
 // --- HELPER: Fast Color Shade ---
@@ -470,9 +485,11 @@ const state = {
     entities: [],
     particles: [],
     projectiles: [],
-    campfires: [], 
+    campfires: [],
     turrets: [],
-    plasmaWalls: [], 
+    plasmaWalls: [],
+    mines: [],
+    depletedResources: [],
     player: {
         x: 0, y: 0,
         isoX: 0, isoY: 0,
@@ -482,13 +499,16 @@ const state = {
         facing: { x: 0, y: 1 },
         hasGun: false,
         hasDrill: false,
+        hasBoots: false,
         killStreak: 0,
         lastKillTime: 0,
         moving: false,
         lastMoveTime: 0,
-        freezing: false
+        freezing: false,
+        kills: 0
     },
     camera: { x: 0, y: 0 },
+    screenShake: { intensity: 0, duration: 0 },
     keys: {},
     hover: { x: -1, y: -1 },
     selectedTool: null,
@@ -496,7 +516,9 @@ const state = {
     dayCount: 1,
     objective: "Gather 10 Wood",
     objectivePhase: 0,
-    lastTime: 0
+    lastTime: 0,
+    lastResourceRespawn: 0,
+    titanSpawned: false
 };
 
 // --- INITIALIZATION ---
@@ -520,6 +542,11 @@ function init() {
     
     log("CRITICAL ERROR: Ship crashed.");
     log("Atmosphere: FREEZING at NIGHT.");
+
+    // Check for existing save
+    if (localStorage.getItem('alienStranding_save')) {
+        log("Save found! Press F9 to load.");
+    }
 }
 
 function resize() {
@@ -596,17 +623,25 @@ function findSpawnPoint() {
     return { x: 100, y: 100 };
 }
 
-function spawnEntity() {
+function spawnEntity(forceType = null) {
     let placed = false;
     let attempts = 0;
-    
+
     const rand = Math.random();
-    let type = 'slime';
+    let type = forceType || 'slime';
     let hp = 30;
-    if (rand < 0.05) { type = 'goliath'; hp = 150; } 
-    else if (rand < 0.15) { type = 'stalker'; hp = 40; } 
-    else if (rand < 0.25) { type = 'spitter'; hp = 40; }
-    else if (rand < 0.35) { type = 'swarmer'; hp = 15; }
+
+    if (!forceType) {
+        if (rand < 0.03) { type = 'goliath'; hp = 150; }
+        else if (rand < 0.08) { type = 'exploder'; hp = 25; }
+        else if (rand < 0.18) { type = 'stalker'; hp = 40; }
+        else if (rand < 0.28) { type = 'spitter'; hp = 40; }
+        else if (rand < 0.38) { type = 'swarmer'; hp = 15; }
+    } else if (forceType === 'titan') {
+        hp = 500;
+    } else if (forceType === 'exploder') {
+        hp = 25;
+    }
 
     while (!placed && attempts < 100) {
         const rx = Math.floor(Math.random() * WORLD_WIDTH);
@@ -616,7 +651,7 @@ function spawnEntity() {
                 type: type,
                 x: rx,
                 y: ry,
-                isoX: rx, isoY: ry, 
+                isoX: rx, isoY: ry,
                 hp: hp, maxHp: hp,
                 lastMove: 0,
                 id: Math.random()
@@ -626,6 +661,143 @@ function spawnEntity() {
         attempts++;
     }
 }
+
+function explode(x, y, damage, radius) {
+    // Damage entities in radius
+    state.entities.forEach(ent => {
+        const dist = Math.abs(ent.x - x) + Math.abs(ent.y - y);
+        if (dist <= radius && ent.hp > 0) {
+            ent.hp -= damage;
+            spawnParticles(ent.x, ent.y, '#ff6b35', 5);
+            if (ent.hp <= 0) handleKill(ent);
+        }
+    });
+    // Damage player if nearby
+    const playerDist = Math.abs(state.player.x - x) + Math.abs(state.player.y - y);
+    if (playerDist <= radius) {
+        damagePlayer(damage);
+    }
+    // Visual explosion
+    for (let i = 0; i < 20; i++) {
+        spawnParticles(x, y, '#ff6b35', 3);
+        spawnParticles(x, y, '#ffcc00', 2);
+    }
+    state.screenShake = { intensity: 10, duration: 300 };
+}
+
+function respawnResources() {
+    // Respawn some depleted resources
+    const toRespawn = Math.min(state.depletedResources.length, 20);
+    for (let i = 0; i < toRespawn; i++) {
+        const res = state.depletedResources.shift();
+        if (res && state.map[res.y][res.x] === TILES.GRASS) {
+            state.map[res.y][res.x] = res.type;
+        }
+    }
+    if (toRespawn > 0) log(`Resources regrown: ${toRespawn}`);
+}
+
+function triggerScreenShake(intensity, duration) {
+    state.screenShake = { intensity, duration };
+}
+
+// Save/Load System
+window.saveGame = function() {
+    try {
+        const saveData = {
+            version: 2,
+            player: {
+                x: state.player.x,
+                y: state.player.y,
+                hp: state.player.hp,
+                maxHp: state.player.maxHp,
+                xp: state.player.xp,
+                maxXp: state.player.maxXp,
+                level: state.player.level,
+                inventory: { ...state.player.inventory },
+                hasGun: state.player.hasGun,
+                hasDrill: state.player.hasDrill,
+                hasBoots: state.player.hasBoots,
+                kills: state.player.kills
+            },
+            dayCount: state.dayCount,
+            gameTime: state.gameTime,
+            objectivePhase: state.objectivePhase,
+            map: state.map,
+            campfires: state.campfires,
+            turrets: state.turrets,
+            plasmaWalls: state.plasmaWalls,
+            mines: state.mines,
+            depletedResources: state.depletedResources.slice(0, 100)
+        };
+        localStorage.setItem('alienStranding_save', JSON.stringify(saveData));
+        log("Game Saved!");
+        return true;
+    } catch (e) {
+        log("Save failed: " + e.message);
+        return false;
+    }
+};
+
+window.loadGame = function() {
+    try {
+        const saveStr = localStorage.getItem('alienStranding_save');
+        if (!saveStr) {
+            log("No save found.");
+            return false;
+        }
+        const saveData = JSON.parse(saveStr);
+
+        // Restore player
+        state.player.x = saveData.player.x;
+        state.player.y = saveData.player.y;
+        state.player.isoX = saveData.player.x;
+        state.player.isoY = saveData.player.y;
+        state.player.hp = saveData.player.hp;
+        state.player.maxHp = saveData.player.maxHp;
+        state.player.xp = saveData.player.xp;
+        state.player.maxXp = saveData.player.maxXp;
+        state.player.level = saveData.player.level;
+        state.player.inventory = { ...saveData.player.inventory };
+        state.player.hasGun = saveData.player.hasGun;
+        state.player.hasDrill = saveData.player.hasDrill;
+        state.player.hasBoots = saveData.player.hasBoots || false;
+        state.player.kills = saveData.player.kills || 0;
+
+        // Restore world
+        state.dayCount = saveData.dayCount;
+        state.gameTime = saveData.gameTime;
+        state.objectivePhase = saveData.objectivePhase;
+        state.map = saveData.map;
+        state.campfires = saveData.campfires || [];
+        state.turrets = saveData.turrets || [];
+        state.plasmaWalls = saveData.plasmaWalls || [];
+        state.mines = saveData.mines || [];
+        state.depletedResources = saveData.depletedResources || [];
+
+        // Reset camera
+        state.camera.x = (state.player.x - state.player.y) * (ISO_WIDTH / 2);
+        state.camera.y = (state.player.x + state.player.y) * (ISO_HEIGHT / 2);
+
+        // Respawn entities for the current day
+        state.entities = [];
+        const threatBoost = Math.min(10, Math.floor(state.dayCount / 2));
+        for(let i = 0; i < 30 + threatBoost * 2; i++) spawnEntity();
+
+        updateUI();
+        updateObjective();
+        log("Game Loaded! Day " + state.dayCount);
+        return true;
+    } catch (e) {
+        log("Load failed: " + e.message);
+        return false;
+    }
+};
+
+window.deleteSave = function() {
+    localStorage.removeItem('alienStranding_save');
+    log("Save deleted.");
+};
 
 // --- INPUT HANDLING ---
 function setupInput() {
@@ -638,6 +810,10 @@ function setupInput() {
         if (e.key === '5') selectTool('turret');
         if (e.key === '6') craftDrill();
         if (e.key === '7') craftGun();
+        if (e.key === '8') craftBoots();
+        if (e.key === '9') selectTool('mine');
+        if (e.key === 'F5') { e.preventDefault(); saveGame(); }
+        if (e.key === 'F9') { e.preventDefault(); loadGame(); }
     });
     window.addEventListener('keyup', e => state.keys[e.code] = false);
 
@@ -714,6 +890,23 @@ window.craftGun = function() {
         updateUI();
     } else {
         log("Need 30 Iron, 15 Crystal");
+    }
+};
+
+window.craftBoots = function() {
+    if (state.player.hasBoots) {
+        log("Speed Boots already equipped!");
+        return;
+    }
+    if (state.player.inventory.iron >= 15 && state.player.inventory.crystal >= 5) {
+        state.player.inventory.iron -= 15;
+        state.player.inventory.crystal -= 5;
+        state.player.hasBoots = true;
+        log("Speed Boots Crafted! +50% Move Speed");
+        spawnParticles(state.player.x, state.player.y, '#00ff88', 15);
+        updateUI();
+    } else {
+        log("Need 15 Iron, 5 Crystal");
     }
 };
 
@@ -849,6 +1042,18 @@ function tryBuild(x, y) {
             } else { log("Need 20I 10C"); }
         } else { log("Invalid location"); }
     }
+    else if (state.selectedTool === 'mine') {
+        if ([TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile)) {
+            if (state.player.inventory.iron >= 10 && state.player.inventory.stone >= 5) {
+                state.player.inventory.iron -= 10;
+                state.player.inventory.stone -= 5;
+                state.map[y][x] = TILES.MINE;
+                state.mines.push({x, y});
+                spawnParticles(x, y, '#ff6b35', 5);
+                log("Land Mine Planted!");
+            } else { log("Need 10I 5S"); }
+        } else { log("Invalid location"); }
+    }
     updateUI();
 }
 
@@ -865,7 +1070,32 @@ function update(dt) {
         log(`Day ${state.dayCount} Begins!`);
         const threatBoost = Math.min(10, Math.floor(state.dayCount / 2));
         for(let i=0; i<6 + threatBoost; i++) spawnEntity();
+
+        // Spawn Titan boss every 5 days
+        if (state.dayCount % 5 === 0) {
+            spawnEntity('titan');
+            log("WARNING: TITAN DETECTED!");
+            state.screenShake = { intensity: 15, duration: 1000 };
+        }
+
+        // Resource respawn every 3 days
+        if (state.dayCount % 3 === 0) {
+            respawnResources();
+        }
+
+        state.titanSpawned = false;
     }
+
+    // Mine detection
+    state.mines.forEach((mine, idx) => {
+        const enemy = state.entities.find(e => e.x === mine.x && e.y === mine.y && e.hp > 0);
+        if (enemy) {
+            explode(mine.x, mine.y, 40, 2);
+            state.map[mine.y][mine.x] = TILES.GRASS;
+            state.mines.splice(idx, 1);
+            log("MINE TRIGGERED!");
+        }
+    });
     
     // Campfire Healing
     if (now % 200 < 20) { 
@@ -914,7 +1144,8 @@ function update(dt) {
     });
 
     // Player Move
-    if (now - state.player.lastMoveTime > 150) { 
+    const moveDelay = state.player.hasBoots ? 100 : 150;
+    if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
         if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
         else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
@@ -1098,29 +1329,33 @@ function interactWithTile(x, y) {
     if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return;
     const tile = state.map[y][x];
     const yieldMult = state.player.hasDrill ? 2 : 1;
-    
+
     if (tile === TILES.TREE) {
         state.player.inventory.wood += 1 * yieldMult;
         spawnParticles(x, y, COLORS.TREE_TRUNK, 5);
         state.map[y][x] = TILES.GRASS;
+        state.depletedResources.push({ x, y, type: TILES.TREE });
         log(`+${1*yieldMult} Wood`);
         gainXp(5);
     } else if (tile === TILES.ROCK) {
         state.player.inventory.stone += 1 * yieldMult;
         spawnParticles(x, y, COLORS.ROCK, 5);
         state.map[y][x] = TILES.GRASS;
+        state.depletedResources.push({ x, y, type: TILES.ROCK });
         log(`+${1*yieldMult} Stone`);
         gainXp(5);
     } else if (tile === TILES.IRON) {
         state.player.inventory.iron += 1 * yieldMult;
         spawnParticles(x, y, COLORS.IRON, 5);
         state.map[y][x] = TILES.GRASS;
+        state.depletedResources.push({ x, y, type: TILES.IRON });
         log(`+${1*yieldMult} Iron`);
         gainXp(10);
     } else if (tile === TILES.CRYSTAL) {
         state.player.inventory.crystal += 1 * yieldMult;
         spawnParticles(x, y, COLORS.CRYSTAL, 8);
         state.map[y][x] = TILES.GRASS;
+        state.depletedResources.push({ x, y, type: TILES.CRYSTAL });
         log(`+${1*yieldMult} Crystal`);
         gainXp(20);
     }
@@ -1137,6 +1372,7 @@ function attackEntity(ent) {
 function damagePlayer(amount) {
     state.player.hp -= amount;
     spawnParticles(state.player.x, state.player.y, '#ff0000', 5);
+    state.screenShake = { intensity: Math.min(amount, 15), duration: 200 };
     updateUI();
     if (state.player.hp <= 0) {
         state.player.hp = state.player.maxHp;
@@ -1146,6 +1382,7 @@ function damagePlayer(amount) {
         state.player.isoX = spawnPoint.x;
         state.player.isoY = spawnPoint.y;
         log("CRITICAL FAILURE. Respawning clone...");
+        state.screenShake = { intensity: 25, duration: 500 };
     }
 }
 
@@ -1157,12 +1394,28 @@ function handleKill(ent) {
         state.player.killStreak = 1;
     }
     state.player.lastKillTime = now;
+    state.player.kills++;
+
+    // Exploder chain reaction
+    if (ent.type === 'exploder') {
+        explode(ent.x, ent.y, 30, 2);
+    }
+
+    // Titan drops bonus loot
+    if (ent.type === 'titan') {
+        state.player.inventory.crystal += 10;
+        state.player.inventory.iron += 20;
+        log("TITAN SLAIN! Bonus loot acquired!");
+        state.screenShake = { intensity: 20, duration: 500 };
+    }
+
     const bonus = Math.min(10 * state.player.killStreak, 40);
+    const xpGain = ent.type === 'titan' ? 200 : (ent.type === 'goliath' ? 50 : 20);
     log(`${ent.type.toUpperCase()} terminated!`);
     if (state.player.killStreak > 1) {
         log(`Kill streak x${state.player.killStreak}! Bonus XP +${bonus}`);
     }
-    gainXp(20 + bonus);
+    gainXp(xpGain + bonus);
 }
 
 function gainXp(amount) {
@@ -1175,6 +1428,8 @@ function gainXp(amount) {
         state.player.hp = state.player.maxHp;
         log("LEVEL UP! Capacity increased.");
         spawnParticles(state.player.x, state.player.y, '#2f81f7', 10);
+        // Auto-save on level up
+        saveGame();
     }
     updateUI();
 }
@@ -1482,10 +1737,48 @@ function drawAlien(screenX, screenY, ent) {
         ctx.fillRect(screenX - 10, y - 25 - bounce, 6, 6);
         ctx.fillRect(screenX + 4, y - 25 - bounce, 6, 6);
     } else if (ent.type === 'swarmer') {
-        ctx.fillStyle = '#e1b12c'; 
+        ctx.fillStyle = '#e1b12c';
         ctx.beginPath();
         ctx.arc(screenX, y - 8 + pulse, 6, 0, Math.PI*2);
         ctx.fill();
+    } else if (ent.type === 'exploder') {
+        // Glowing red/orange volatile creature
+        const glow = Math.sin(Date.now() / 100 + ent.id) * 0.3 + 0.7;
+        ctx.fillStyle = `rgba(255, 107, 53, ${glow})`;
+        ctx.beginPath();
+        ctx.arc(screenX, y - 12 + pulse, 10, 0, Math.PI*2);
+        ctx.fill();
+        // Warning symbol
+        ctx.fillStyle = '#ffcc00';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', screenX, y - 10 + pulse);
+        // Sparks
+        if (Math.random() < 0.1) {
+            spawnParticles(ent.x, ent.y, '#ff6b35', 1);
+        }
+    } else if (ent.type === 'titan') {
+        // Massive boss creature
+        const stomp = Math.abs(Math.sin(Date.now() / 400)) * 4;
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(screenX - 25, y - 60 - stomp, 50, 60);
+        // Armored plates
+        ctx.fillStyle = '#4a0e4e';
+        ctx.fillRect(screenX - 22, y - 55 - stomp, 44, 10);
+        ctx.fillRect(screenX - 22, y - 40 - stomp, 44, 10);
+        ctx.fillRect(screenX - 22, y - 25 - stomp, 44, 10);
+        // Glowing eyes
+        ctx.fillStyle = '#ff0066';
+        ctx.beginPath();
+        ctx.arc(screenX - 10, y - 50 - stomp, 5, 0, Math.PI*2);
+        ctx.arc(screenX + 10, y - 50 - stomp, 5, 0, Math.PI*2);
+        ctx.fill();
+        // Health bar for boss
+        const hpPct = ent.hp / ent.maxHp;
+        ctx.fillStyle = '#333';
+        ctx.fillRect(screenX - 25, y - 70 - stomp, 50, 6);
+        ctx.fillStyle = hpPct > 0.5 ? '#2ecc71' : (hpPct > 0.25 ? '#f39c12' : '#e74c3c');
+        ctx.fillRect(screenX - 25, y - 70 - stomp, 50 * hpPct, 6);
     }
 }
 
@@ -1495,12 +1788,23 @@ function draw() {
 
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
-    
+
     if(isNaN(state.camera.x)) state.camera.x = 0;
     if(isNaN(state.camera.y)) state.camera.y = 0;
 
-    const camX = Math.floor(cx - state.camera.x);
-    const camY = Math.floor(cy - state.camera.y);
+    // Screen shake effect
+    let shakeX = 0, shakeY = 0;
+    if (state.screenShake.duration > 0) {
+        shakeX = (Math.random() - 0.5) * state.screenShake.intensity;
+        shakeY = (Math.random() - 0.5) * state.screenShake.intensity;
+        state.screenShake.duration -= 16;
+        if (state.screenShake.duration <= 0) {
+            state.screenShake.intensity = 0;
+        }
+    }
+
+    const camX = Math.floor(cx - state.camera.x + shakeX);
+    const camY = Math.floor(cy - state.camera.y + shakeY);
 
     ctx.save();
     ctx.translate(camX, camY);
@@ -1561,17 +1865,29 @@ function draw() {
                 const isoY = (x + y) * (ISO_HEIGHT / 2) - 8;
                 ctx.fillStyle = COLORS.TURRET_TOP;
                 ctx.beginPath();
-                ctx.arc(isoX, isoY - 6, 8, Math.PI, 0); 
+                ctx.arc(isoX, isoY - 6, 8, Math.PI, 0);
                 ctx.lineTo(isoX + 8, isoY);
                 ctx.lineTo(isoX - 8, isoY);
                 ctx.fill();
-                ctx.fillStyle = '#34495e'; 
-                ctx.fillRect(isoX + 4, isoY - 10, 14, 3); 
-                ctx.fillRect(isoX + 4, isoY - 6, 14, 3);  
-                ctx.fillStyle = '#da3633'; 
+                ctx.fillStyle = '#34495e';
+                ctx.fillRect(isoX + 4, isoY - 10, 14, 3);
+                ctx.fillRect(isoX + 4, isoY - 6, 14, 3);
+                ctx.fillStyle = '#da3633';
                 ctx.beginPath();
                 ctx.arc(isoX, isoY - 8, 2, 0, Math.PI * 2);
                 ctx.fill();
+            } else if (tile === TILES.MINE) {
+                // Draw mine (partially hidden)
+                drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
+                const isoX = (x - y) * (ISO_WIDTH / 2);
+                const isoY = (x + y) * (ISO_HEIGHT / 2);
+                // Blinking warning light
+                if (Math.sin(Date.now() / 200) > 0) {
+                    ctx.fillStyle = '#ff6b35';
+                    ctx.beginPath();
+                    ctx.arc(isoX, isoY - 6, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             }
         }
     }
@@ -1650,12 +1966,82 @@ function draw() {
         }
 
         ctx.drawImage(lightCanvas, 0, 0);
-        
+
         const timeStr = cycle > 0.25 && cycle < 0.75 ? "SOL" : "NIGHT";
         document.getElementById('time-display').innerText = `Cycle ${state.dayCount} - ${timeStr}`;
     } else {
         document.getElementById('time-display').innerText = `Cycle ${state.dayCount} - SOL`;
     }
+
+    // Draw Minimap
+    drawMinimap();
+}
+
+function drawMinimap() {
+    const mapSize = 120;
+    const mapX = canvas.width - mapSize - 15;
+    const mapY = canvas.height - mapSize - 15;
+    const scale = mapSize / WORLD_WIDTH;
+
+    // Background
+    ctx.fillStyle = 'rgba(13, 17, 23, 0.85)';
+    ctx.fillRect(mapX - 5, mapY - 5, mapSize + 10, mapSize + 10);
+    ctx.strokeStyle = '#30363d';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(mapX - 5, mapY - 5, mapSize + 10, mapSize + 10);
+
+    // Terrain (simplified sampling)
+    const sampleRate = 4;
+    for (let y = 0; y < WORLD_HEIGHT; y += sampleRate) {
+        for (let x = 0; x < WORLD_WIDTH; x += sampleRate) {
+            const tile = state.map[y][x];
+            let color = '#2d333b'; // grass
+            if (tile === TILES.WATER) color = '#1f6feb';
+            else if (tile === TILES.MOUNTAIN) color = '#57606a';
+            else if (tile === TILES.SAND) color = '#d29922';
+            else if (tile === TILES.TREE) color = '#2e7d32';
+
+            ctx.fillStyle = color;
+            ctx.fillRect(mapX + x * scale, mapY + y * scale, sampleRate * scale, sampleRate * scale);
+        }
+    }
+
+    // Structures
+    state.campfires.forEach(f => {
+        ctx.fillStyle = '#ff7b72';
+        ctx.fillRect(mapX + f.x * scale - 1, mapY + f.y * scale - 1, 3, 3);
+    });
+    state.turrets.forEach(t => {
+        ctx.fillStyle = '#e6edf3';
+        ctx.fillRect(mapX + t.x * scale - 1, mapY + t.y * scale - 1, 3, 3);
+    });
+
+    // Enemies (only show nearby or boss)
+    state.entities.forEach(e => {
+        if (e.type === 'titan') {
+            ctx.fillStyle = '#ff0066';
+            ctx.fillRect(mapX + e.x * scale - 2, mapY + e.y * scale - 2, 5, 5);
+        } else {
+            const dist = Math.abs(e.x - state.player.x) + Math.abs(e.y - state.player.y);
+            if (dist < 30) {
+                ctx.fillStyle = '#da3633';
+                ctx.fillRect(mapX + e.x * scale, mapY + e.y * scale, 2, 2);
+            }
+        }
+    });
+
+    // Player
+    ctx.fillStyle = '#2f81f7';
+    ctx.beginPath();
+    ctx.arc(mapX + state.player.x * scale, mapY + state.player.y * scale, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Border highlight for player position indicator
+    ctx.strokeStyle = '#58a6ff';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(mapX + state.player.x * scale, mapY + state.player.y * scale, 5, 0, Math.PI * 2);
+    ctx.stroke();
 }
 
 function drawLight(ctx, x, y, radius) {
@@ -1747,21 +2133,30 @@ function updateUI() {
     document.getElementById('btn-wall').classList.toggle('active', state.selectedTool === 'wall');
     document.getElementById('btn-gun').classList.toggle('active', state.selectedTool === 'gun');
     document.getElementById('btn-turret').classList.toggle('active', state.selectedTool === 'turret');
+    document.getElementById('btn-mine').classList.toggle('active', state.selectedTool === 'mine');
     document.getElementById('objective-text').innerText = state.objective;
     document.getElementById('streak-text').innerText = state.player.killStreak > 0
         ? `Streak x${state.player.killStreak}`
         : "Streak x0";
-    
+    document.getElementById('kills-text').innerText = `☠ ${state.player.kills}`;
+
     const drillBtn = document.getElementById('btn-drill');
     if (state.player.hasDrill) {
         drillBtn.classList.add('disabled');
         drillBtn.querySelector('.craft-name').innerText = "Drill MK1";
         drillBtn.querySelector('.craft-cost').innerText = "Active";
     }
-    
+
     const gunBtn = document.getElementById('btn-gun');
     if (state.player.hasGun) {
          gunBtn.querySelector('.craft-cost').innerText = "Equip";
+    }
+
+    const bootsBtn = document.getElementById('btn-boots');
+    if (state.player.hasBoots) {
+        bootsBtn.classList.add('disabled');
+        bootsBtn.querySelector('.craft-name').innerText = "Boots MK1";
+        bootsBtn.querySelector('.craft-cost').innerText = "Active";
     }
 }
 
