@@ -266,6 +266,11 @@
             transition: opacity 0.5s;
         }
 
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
         @media (max-width: 768px) {
             #dpad, #action-btn { display: block; display: flex; }
             #controls-hint { display: none; }
@@ -306,15 +311,31 @@
             <span id="kills-text" style="color: #da3633;">☠ 0</span>
             <span class="debris-meter">Debris <strong id="debris-progress">0/10</strong></span>
         </div>
+
+        <div id="base-panel" style="display: none; margin-top: 6px; padding: 6px; border: 1px solid #d29922; border-radius: 4px; background: rgba(210, 153, 34, 0.1);">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="color: #d29922; font-weight: bold; font-size: 11px;">🏗️ SPACESHIP BASE</span>
+                <span id="base-hp" style="color: #3fb950; font-size: 11px;">HP: 500/500</span>
+            </div>
+            <div id="horde-warning" style="display: none; color: #da3633; font-size: 10px; margin-top: 4px; animation: pulse 1s infinite;">
+                ⚠️ HORDE ATTACKING! Wave <span id="horde-wave">1</span>
+            </div>
+            <div style="font-size: 10px; color: #8b949e; margin-top: 4px;">
+                Storage: <span id="base-storage">0W 0S 0I 0C 0D</span>
+            </div>
+        </div>
         
         <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
 
-        <div class="stat-row" style="flex-wrap: wrap; gap: 8px;">
+        <div class="stat-row" style="flex-wrap: wrap; gap: 8px; align-items: center;">
             <div style="min-width: 55px;"><span class="stat-icon">🪵</span><span id="wood-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">🪨</span><span id="stone-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">🔩</span><span id="iron-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">💎</span><span id="crystal-count">0</span></div>
             <div style="min-width: 55px;"><span class="stat-icon">🛸</span><span id="debris-count">0</span></div>
+            <div style="margin-left: auto; padding: 2px 8px; background: rgba(88, 166, 255, 0.15); border: 1px solid rgba(88, 166, 255, 0.4); border-radius: 4px; font-size: 11px;">
+                🎒 <span id="carry-count">0</span>/<span id="carry-max">30</span>
+            </div>
         </div>
 
         <div id="craft-container">
@@ -375,6 +396,18 @@
                     <span class="craft-name">Land Mine</span>
                     <span class="craft-cost">10I 5S</span>
                 </div>
+                <div class="craft-btn" id="btn-base" onclick="selectTool('base')" style="border-color: #d29922;">
+                    <span class="craft-key">B</span>
+                    <span class="craft-icon">🏗️</span>
+                    <span class="craft-name">Build Base</span>
+                    <span class="craft-cost">10W 10S 5I</span>
+                </div>
+                <div class="craft-btn" id="btn-deposit" onclick="depositResources()">
+                    <span class="craft-key">T</span>
+                    <span class="craft-icon">📦</span>
+                    <span class="craft-name">Deposit</span>
+                    <span class="craft-cost">At Base</span>
+                </div>
                 <div class="craft-btn" id="btn-engine" onclick="craftRocketPart('engine')">
                     <span class="craft-key">E</span>
                     <span class="craft-icon">🔥</span>
@@ -408,8 +441,8 @@
     <div id="controls-hint">
         WASD / Arrows to Move<br>
         Space to Interact/Shoot<br>
-        1-9 to Craft<br>
-        F5 Save | F9 Load
+        1-9 to Craft | B Build Base<br>
+        T Deposit | F5 Save | F9 Load
     </div>
     
     <!-- Mobile D-Pad -->
@@ -496,8 +529,12 @@ const TILES = {
     DEBRIS: 13,
     LAUNCHPAD: 14,
     SWAMP: 15,
-    SNOW: 16
+    SNOW: 16,
+    BASE: 17
 };
+
+// Player inventory capacity
+const MAX_INVENTORY_CAPACITY = 30;
 
 // --- HELPER: Fast Color Shade ---
 function adjustColor(color, amount) {
@@ -575,7 +612,17 @@ const state = {
         moving: false,
         lastMoveTime: 0,
         freezing: false,
-        kills: 0
+        kills: 0,
+        walkPhase: 0  // For synced walking animation
+    },
+    // Base/Spaceship construction site
+    base: null,  // { x, y, hp, maxHp, storage: {wood, stone, iron, crystal, debris}, discovered: false }
+    horde: {
+        active: false,
+        waveNumber: 0,
+        enemiesRemaining: 0,
+        spawnTimer: 0,
+        totalWavesDefeated: 0
     },
     camera: { x: 0, y: 0 },
     screenShake: { intensity: 0, duration: 0 },
@@ -1002,6 +1049,116 @@ function triggerScreenShake(intensity, duration) {
     state.screenShake = { intensity, duration };
 }
 
+// === HORDE ATTACK SYSTEM ===
+function triggerHordeAttack() {
+    state.horde.active = true;
+    state.horde.waveNumber++;
+    // More enemies each wave
+    state.horde.enemiesRemaining = 8 + state.horde.waveNumber * 4;
+    state.horde.spawnTimer = 0;
+
+    log("⚠️ ALIENS SPOTTED YOUR BASE!");
+    log(`HORDE WAVE ${state.horde.waveNumber} INCOMING!`);
+    state.screenShake = { intensity: 20, duration: 1000 };
+    updateUI();
+}
+
+function spawnHordeEnemy() {
+    if (!state.base) return;
+
+    // Spawn enemies around the base (at a distance)
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 15 + Math.random() * 10;
+    let spawnX = Math.round(state.base.x + Math.cos(angle) * distance);
+    let spawnY = Math.round(state.base.y + Math.sin(angle) * distance);
+
+    // Clamp to world bounds
+    spawnX = Math.max(1, Math.min(WORLD_WIDTH - 2, spawnX));
+    spawnY = Math.max(1, Math.min(WORLD_HEIGHT - 2, spawnY));
+
+    // Find walkable tile near spawn point
+    for (let i = 0; i < 20; i++) {
+        const tx = spawnX + Math.floor(Math.random() * 5) - 2;
+        const ty = spawnY + Math.floor(Math.random() * 5) - 2;
+        if (tx >= 0 && tx < WORLD_WIDTH && ty >= 0 && ty < WORLD_HEIGHT && isWalkable(tx, ty)) {
+            // Determine enemy type based on wave
+            const rand = Math.random();
+            let type = 'slime';
+            let hp = 30;
+
+            if (state.horde.waveNumber >= 3 && rand < 0.1) {
+                type = 'goliath'; hp = 150;
+            } else if (rand < 0.15) {
+                type = 'exploder'; hp = 25;
+            } else if (rand < 0.3) {
+                type = 'stalker'; hp = 40;
+            } else if (rand < 0.5) {
+                type = 'swarmer'; hp = 15;
+            }
+
+            state.entities.push({
+                type: type,
+                x: tx, y: ty,
+                isoX: tx, isoY: ty,
+                hp: hp, maxHp: hp,
+                lastMove: 0,
+                id: Math.random(),
+                isHorde: true,  // Mark as horde enemy
+                targetBase: true
+            });
+
+            spawnParticles(tx, ty, '#da3633', 5);
+            return;
+        }
+    }
+}
+
+function endHordeWave() {
+    state.horde.active = false;
+    state.horde.totalWavesDefeated++;
+    log(`WAVE ${state.horde.waveNumber} DEFEATED!`);
+
+    // Reward for surviving
+    const bonus = state.horde.waveNumber * 20;
+    gainXp(bonus);
+    log(`+${bonus} XP Bonus!`);
+
+    // Base regenerates some HP
+    if (state.base) {
+        state.base.hp = Math.min(state.base.maxHp, state.base.hp + 50);
+        log("Base repaired +50 HP");
+    }
+
+    state.screenShake = { intensity: 10, duration: 300 };
+
+    // Next wave will be triggered when another enemy spots the base
+    // Reset discovered so it can trigger again after some time
+    setTimeout(() => {
+        if (state.base) state.base.discovered = false;
+    }, 30000); // 30 seconds peace before next potential attack
+
+    updateUI();
+}
+
+function baseDestroyed() {
+    state.base.hp = 0;
+    log("YOUR BASE HAS BEEN DESTROYED!");
+    log("All stored resources lost!");
+
+    // Destroy the base
+    state.map[state.base.y][state.base.x] = TILES.GRASS;
+    spawnParticles(state.base.x, state.base.y, '#da3633', 30);
+    spawnParticles(state.base.x, state.base.y, '#ff6b35', 20);
+    state.screenShake = { intensity: 30, duration: 1500 };
+
+    // Reset base
+    state.base = null;
+    state.horde.active = false;
+    state.horde.waveNumber = 0;
+
+    updateUI();
+}
+
 // Save/Load System
 window.saveGame = function() {
     try {
@@ -1029,7 +1186,13 @@ window.saveGame = function() {
             turrets: state.turrets,
             plasmaWalls: state.plasmaWalls,
             mines: state.mines,
-            depletedResources: state.depletedResources.slice(0, 100)
+            depletedResources: state.depletedResources.slice(0, 100),
+            base: state.base,
+            horde: {
+                waveNumber: state.horde.waveNumber,
+                totalWavesDefeated: state.horde.totalWavesDefeated
+            },
+            rocketParts: state.player.rocketParts
         };
         localStorage.setItem('alienStranding_save', JSON.stringify(saveData));
         log("Game Saved!");
@@ -1076,6 +1239,17 @@ window.loadGame = function() {
         state.mines = saveData.mines || [];
         state.depletedResources = saveData.depletedResources || [];
 
+        // Restore base and horde
+        state.base = saveData.base || null;
+        if (saveData.horde) {
+            state.horde.waveNumber = saveData.horde.waveNumber || 0;
+            state.horde.totalWavesDefeated = saveData.horde.totalWavesDefeated || 0;
+        }
+        state.horde.active = false;  // Don't restore mid-horde
+        if (saveData.rocketParts) {
+            state.player.rocketParts = { ...saveData.rocketParts };
+        }
+
         // Reset camera
         state.camera.x = (state.player.x - state.player.y) * (ISO_WIDTH / 2);
         state.camera.y = (state.player.x + state.player.y) * (ISO_HEIGHT / 2);
@@ -1113,6 +1287,8 @@ function setupInput() {
         if (e.key === '7') craftGun();
         if (e.key === '8') craftBoots();
         if (e.key === '9') selectTool('mine');
+        if (e.key.toLowerCase() === 'b') selectTool('base');
+        if (e.key.toLowerCase() === 't') depositResources();
         if (e.key.toLowerCase() === 'e') craftRocketPart('engine');
         if (e.key.toLowerCase() === 'f' && !e.ctrlKey) craftRocketPart('fuel');
         if (e.key.toLowerCase() === 'c' && !e.ctrlKey) craftRocketPart('computer');
@@ -1222,6 +1398,18 @@ window.craftRocketPart = function(part) {
         computer: { iron: 20, crystal: 40 }
     };
 
+    // Must have a base
+    if (!state.base) {
+        log("Build a BASE first! (Press B)");
+        return;
+    }
+
+    // Must be at the base
+    if (!isNearBase()) {
+        log("Must be at BASE to build rocket parts!");
+        return;
+    }
+
     if (!state.player.rocketParts.hull) {
         log("Need Hull Schematic first! (Collect 10 Debris)");
         return;
@@ -1233,9 +1421,12 @@ window.craftRocketPart = function(part) {
     }
 
     const cost = costs[part];
-    if (state.player.inventory.iron >= cost.iron && state.player.inventory.crystal >= cost.crystal) {
-        state.player.inventory.iron -= cost.iron;
-        state.player.inventory.crystal -= cost.crystal;
+    const storage = state.base.storage;
+
+    // Use base storage instead of player inventory
+    if (storage.iron >= cost.iron && storage.crystal >= cost.crystal) {
+        storage.iron -= cost.iron;
+        storage.crystal -= cost.crystal;
         state.player.rocketParts[part] = true;
         log(`${part.toUpperCase()} constructed!`);
         spawnParticles(state.player.x, state.player.y, '#58a6ff', 20);
@@ -1243,8 +1434,55 @@ window.craftRocketPart = function(part) {
         checkRocketComplete();
         updateUI();
     } else {
-        log(`Need ${cost.iron} Iron, ${cost.crystal} Crystal`);
+        log(`Need ${cost.iron}I ${cost.crystal}C in BASE storage!`);
+        log(`Storage has: ${storage.iron}I ${storage.crystal}C`);
     }
+};
+
+// Check if player is near the base
+function isNearBase() {
+    if (!state.base) return false;
+    const dist = Math.abs(state.player.x - state.base.x) + Math.abs(state.player.y - state.base.y);
+    return dist <= 2;
+}
+
+// Get total items in player inventory
+function getInventoryTotal() {
+    const inv = state.player.inventory;
+    return inv.wood + inv.stone + inv.iron + inv.crystal + inv.debris;
+}
+
+// Deposit resources at base
+window.depositResources = function() {
+    if (!state.base) {
+        log("Build a BASE first! (Press B)");
+        return;
+    }
+
+    if (!isNearBase()) {
+        log("Must be at BASE to deposit!");
+        return;
+    }
+
+    const inv = state.player.inventory;
+    const storage = state.base.storage;
+    let deposited = 0;
+
+    // Transfer all resources to base storage
+    if (inv.wood > 0) { storage.wood += inv.wood; deposited += inv.wood; inv.wood = 0; }
+    if (inv.stone > 0) { storage.stone += inv.stone; deposited += inv.stone; inv.stone = 0; }
+    if (inv.iron > 0) { storage.iron += inv.iron; deposited += inv.iron; inv.iron = 0; }
+    if (inv.crystal > 0) { storage.crystal += inv.crystal; deposited += inv.crystal; inv.crystal = 0; }
+    if (inv.debris > 0) { storage.debris += inv.debris; deposited += inv.debris; inv.debris = 0; }
+
+    if (deposited > 0) {
+        log(`Deposited ${deposited} items to base!`);
+        spawnParticles(state.base.x, state.base.y, '#d29922', 10);
+    } else {
+        log("Nothing to deposit!");
+    }
+
+    updateUI();
 };
 
 function checkRocketComplete() {
@@ -1491,6 +1729,33 @@ function tryBuild(x, y) {
             } else { log("Need 10I 5S"); }
         } else { log("Invalid location"); }
     }
+    else if (state.selectedTool === 'base') {
+        if (state.base) {
+            log("Base already exists!");
+            return;
+        }
+        if ([TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile)) {
+            if (state.player.inventory.wood >= 10 && state.player.inventory.stone >= 10 && state.player.inventory.iron >= 5) {
+                state.player.inventory.wood -= 10;
+                state.player.inventory.stone -= 10;
+                state.player.inventory.iron -= 5;
+                state.map[y][x] = TILES.BASE;
+                state.base = {
+                    x: x,
+                    y: y,
+                    hp: 500,
+                    maxHp: 500,
+                    storage: { wood: 0, stone: 0, iron: 0, crystal: 0, debris: 0 },
+                    discovered: false
+                };
+                spawnParticles(x, y, '#d29922', 20);
+                state.screenShake = { intensity: 10, duration: 400 };
+                log("SPACESHIP BASE ESTABLISHED!");
+                log("Deposit resources here to build rocket parts!");
+                state.selectedTool = null;
+            } else { log("Need 10W 10S 5I"); }
+        } else { log("Invalid location for base"); }
+    }
     else if (state.selectedTool === 'launchpad') {
         if (!canLaunch()) {
             log("Need all rocket parts first!");
@@ -1580,7 +1845,7 @@ function update(dt) {
     state.turrets.forEach(turret => {
         if (now - turret.lastShot > 1000) {
             let closest = null;
-            let minDist = 7; 
+            let minDist = 7;
             for (let ent of state.entities) {
                 const dist = Math.abs(ent.x - turret.x) + Math.abs(ent.y - turret.y);
                 if (dist < minDist) {
@@ -1595,14 +1860,71 @@ function update(dt) {
         }
     });
 
-    // Player Move
+    // BASE DETECTION AND HORDE SYSTEM
+    if (state.base && !state.horde.active) {
+        // Check if any enemy sees the base
+        for (let ent of state.entities) {
+            const distToBase = Math.abs(ent.x - state.base.x) + Math.abs(ent.y - state.base.y);
+            if (distToBase < 12 && !state.base.discovered) {
+                // Alien discovered the base!
+                state.base.discovered = true;
+                triggerHordeAttack();
+                break;
+            }
+        }
+    }
+
+    // Horde wave management
+    if (state.horde.active) {
+        state.horde.spawnTimer -= dt * 1000;
+
+        // Spawn horde enemies periodically
+        if (state.horde.spawnTimer <= 0 && state.horde.enemiesRemaining > 0) {
+            spawnHordeEnemy();
+            state.horde.enemiesRemaining--;
+            state.horde.spawnTimer = 800; // Spawn every 0.8 seconds
+        }
+
+        // Check if horde wave is defeated
+        const hordeEnemiesAlive = state.entities.filter(e => e.isHorde && e.hp > 0).length;
+        if (state.horde.enemiesRemaining <= 0 && hordeEnemiesAlive === 0) {
+            endHordeWave();
+        }
+
+        // Enemies damage base when adjacent
+        for (let ent of state.entities) {
+            if (ent.hp <= 0) continue;
+            const distToBase = Math.abs(ent.x - state.base.x) + Math.abs(ent.y - state.base.y);
+            if (distToBase <= 1) {
+                // Damage base
+                if (now % 500 < 50) {
+                    const damage = ent.type === 'goliath' ? 15 : (ent.type === 'exploder' ? 20 : 5);
+                    state.base.hp -= damage;
+                    spawnParticles(state.base.x, state.base.y, '#da3633', 3);
+
+                    if (state.base.hp <= 0) {
+                        baseDestroyed();
+                    }
+                }
+            }
+        }
+    }
+
+    // Player Move - Intuitive isometric controls
+    // Each arrow key maps to one visual diagonal direction
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
-        if (state.keys['ArrowUp'] || state.keys['KeyW']) dy = -1;
-        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dy = 1;
-        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dx = -1;
-        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dx = 1;
+
+        // Map arrow keys to visual directions on screen:
+        // Up    → upper-left  (world -X)
+        // Down  → lower-right (world +X)
+        // Left  → lower-left  (world +Y)
+        // Right → upper-right (world -Y)
+        if (state.keys['ArrowUp'] || state.keys['KeyW']) dx = -1;
+        else if (state.keys['ArrowDown'] || state.keys['KeyS']) dx = 1;
+        else if (state.keys['ArrowLeft'] || state.keys['KeyA']) dy = 1;
+        else if (state.keys['ArrowRight'] || state.keys['KeyD']) dy = -1;
 
         if (dx !== 0 || dy !== 0) {
             const targetX = state.player.x + dx;
@@ -1692,25 +2014,39 @@ function update(dt) {
         }
 
         const distToPlayer = Math.abs(ent.x - state.player.x) + Math.abs(ent.y - state.player.y);
-        const isAggro = distToPlayer < 8; 
-        
-        let moveDelay = isAggro ? 600 : 1000;
+        const isAggro = distToPlayer < 8;
+
+        // Horde enemies target the base
+        let targetX = state.player.x;
+        let targetY = state.player.y;
+        let targetingBase = false;
+
+        if (ent.isHorde && state.base) {
+            targetX = state.base.x;
+            targetY = state.base.y;
+            targetingBase = true;
+        }
+
+        const distToTarget = Math.abs(ent.x - targetX) + Math.abs(ent.y - targetY);
+        const shouldChase = targetingBase || isAggro;
+
+        let moveDelay = shouldChase ? 600 : 1000;
         if (ent.type === 'beetle') moveDelay = 1500;
         if (ent.type === 'spitter') moveDelay = 1200;
         if (ent.type === 'swarmer' || ent.type === 'stalker') moveDelay = 400; // Fast
 
         if (now - ent.lastMove > moveDelay) {
-            
-            if (ent.type === 'spitter' && isAggro && Math.random() < 0.4) {
-                shoot(ent.x, ent.y, state.player.x, state.player.y, false, true);
+
+            if (ent.type === 'spitter' && (isAggro || targetingBase) && Math.random() < 0.4) {
+                shoot(ent.x, ent.y, targetX, targetY, false, true);
                 ent.lastMove = now;
                 return;
             }
 
             let dx = 0, dy = 0;
-            if (isAggro) {
-                if (ent.x < state.player.x) dx = 1; else if (ent.x > state.player.x) dx = -1;
-                if (ent.y < state.player.y) dy = 1; else if (ent.y > state.player.y) dy = -1;
+            if (shouldChase) {
+                if (ent.x < targetX) dx = 1; else if (ent.x > targetX) dx = -1;
+                if (ent.y < targetY) dy = 1; else if (ent.y > targetY) dy = -1;
             } else {
                 dx = Math.floor(Math.random() * 3) - 1;
                 dy = Math.floor(Math.random() * 3) - 1;
@@ -1718,11 +2054,11 @@ function update(dt) {
 
             const tx = ent.x + dx;
             const ty = ent.y + dy;
-            
+
             if (tx === state.player.x && ty === state.player.y) {
                 damagePlayer(ent.type === 'goliath' ? 20 : 5);
-                ent.lastMove = now; 
-            } else if (isWalkable(tx, ty)) {
+                ent.lastMove = now;
+            } else if (isWalkable(tx, ty) || (targetingBase && state.map[ty]?.[tx] === TILES.BASE)) {
                 ent.x = tx;
                 ent.y = ty;
                 ent.lastMove = now;
@@ -1764,7 +2100,7 @@ function update(dt) {
 function isWalkable(x, y) {
     if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return false;
     const tile = state.map[y][x];
-    return [TILES.GRASS, TILES.SAND, TILES.FLOOR, TILES.SWAMP, TILES.SNOW, TILES.LAUNCHPAD, TILES.DEBRIS].includes(tile);
+    return [TILES.GRASS, TILES.SAND, TILES.FLOOR, TILES.SWAMP, TILES.SNOW, TILES.LAUNCHPAD, TILES.DEBRIS, TILES.BASE].includes(tile);
 }
 
 function getEntityAt(x, y) {
@@ -1791,34 +2127,43 @@ function interactWithTile(x, y) {
     if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return;
     const tile = state.map[y][x];
     const yieldMult = state.player.hasDrill ? 2 : 1;
+    const amount = 1 * yieldMult;
+
+    // Check inventory capacity before collecting
+    if ([TILES.TREE, TILES.ROCK, TILES.IRON, TILES.CRYSTAL].includes(tile)) {
+        if (getInventoryTotal() + amount > MAX_INVENTORY_CAPACITY) {
+            log("Inventory full! Deposit at BASE first!");
+            return;
+        }
+    }
 
     if (tile === TILES.TREE) {
-        state.player.inventory.wood += 1 * yieldMult;
+        state.player.inventory.wood += amount;
         spawnParticles(x, y, COLORS.TREE_TRUNK, 5);
         state.map[y][x] = TILES.GRASS;
         state.depletedResources.push({ x, y, type: TILES.TREE });
-        log(`+${1*yieldMult} Wood`);
+        log(`+${amount} Wood (${getInventoryTotal()}/${MAX_INVENTORY_CAPACITY})`);
         gainXp(5);
     } else if (tile === TILES.ROCK) {
-        state.player.inventory.stone += 1 * yieldMult;
+        state.player.inventory.stone += amount;
         spawnParticles(x, y, COLORS.ROCK, 5);
         state.map[y][x] = TILES.GRASS;
         state.depletedResources.push({ x, y, type: TILES.ROCK });
-        log(`+${1*yieldMult} Stone`);
+        log(`+${amount} Stone (${getInventoryTotal()}/${MAX_INVENTORY_CAPACITY})`);
         gainXp(5);
     } else if (tile === TILES.IRON) {
-        state.player.inventory.iron += 1 * yieldMult;
+        state.player.inventory.iron += amount;
         spawnParticles(x, y, COLORS.IRON, 5);
         state.map[y][x] = TILES.GRASS;
         state.depletedResources.push({ x, y, type: TILES.IRON });
-        log(`+${1*yieldMult} Iron`);
+        log(`+${amount} Iron (${getInventoryTotal()}/${MAX_INVENTORY_CAPACITY})`);
         gainXp(10);
     } else if (tile === TILES.CRYSTAL) {
-        state.player.inventory.crystal += 1 * yieldMult;
+        state.player.inventory.crystal += amount;
         spawnParticles(x, y, COLORS.CRYSTAL, 8);
         state.map[y][x] = TILES.GRASS;
         state.depletedResources.push({ x, y, type: TILES.CRYSTAL });
-        log(`+${1*yieldMult} Crystal`);
+        log(`+${amount} Crystal (${getInventoryTotal()}/${MAX_INVENTORY_CAPACITY})`);
         gainXp(20);
     } else if (tile === TILES.DEBRIS) {
         collectDebris(x, y);
@@ -1828,18 +2173,30 @@ function interactWithTile(x, y) {
 
 function collectDebris(x, y) {
     if (state.map[y]?.[x] !== TILES.DEBRIS) return;
+
+    // Check inventory capacity
+    if (getInventoryTotal() + 1 > MAX_INVENTORY_CAPACITY) {
+        log("Inventory full! Deposit at BASE first!");
+        return;
+    }
+
     state.player.inventory.debris += 1;
     spawnParticles(x, y, COLORS.DEBRIS_GLOW, 10);
     spawnParticles(x, y, '#ff6b35', 5);
     state.map[y][x] = TILES.GRASS;
-    log(`+1 Ship Debris (${state.player.inventory.debris}/10)`);
+
+    // Calculate total debris (player + base storage)
+    const totalDebris = state.player.inventory.debris + (state.base ? state.base.storage.debris : 0);
+    log(`+1 Ship Debris (${totalDebris}/10)`);
     gainXp(30);
+
     // Check for rocket part discovery
-    if (state.player.inventory.debris >= 10 && !state.player.rocketParts.hull) {
+    if (totalDebris >= 10 && !state.player.rocketParts.hull) {
         state.player.rocketParts.hull = true;
         log("HULL SCHEMATIC RECOVERED!");
         state.screenShake = { intensity: 10, duration: 300 };
     }
+    updateUI();
 }
 
 function attackEntity(ent) {
@@ -2192,77 +2549,64 @@ function drawHuman(screenX, screenY) {
     ctx.ellipse(screenX, screenY - ISO_HEIGHT/2, 8, 4, 0, 0, Math.PI*2);
     ctx.fill();
 
-    const y = screenY - ISO_HEIGHT/2;
-    const walkTime = state.player.moving ? Date.now() / 120 : 0;
-    const walkCycle = walkTime % (Math.PI * 2);
+    const baseY = screenY - ISO_HEIGHT/2;
 
-    // Realistic human gait parameters
-    const strideLength = 8;
-    const hipSway = state.player.moving ? Math.sin(walkTime * 2) * 1.5 : 0;
-    const verticalBounce = state.player.moving ? Math.abs(Math.sin(walkTime * 2)) * 2.5 : 0;
-    const shoulderRoll = state.player.moving ? Math.sin(walkTime) * 0.15 : 0;
+    // Simple, clean walking animation
+    // Cycle time: ~500ms per full stride (slow, deliberate movement)
+    const cycleSpeed = state.player.hasBoots ? 400 : 500;
+    const t = (Date.now() % cycleSpeed) / cycleSpeed; // 0 to 1 over cycle
+    const walking = state.player.moving;
 
-    // Leg phases (opposite to each other)
-    const legPhaseL = Math.sin(walkTime);
-    const legPhaseR = Math.sin(walkTime + Math.PI);
+    // Walking uses a simple sine wave, standing is neutral
+    const phase = walking ? Math.sin(t * Math.PI * 2) : 0;
 
-    // Foot positions with natural swing
-    const footLX = legPhaseL * strideLength;
-    const footRX = legPhaseR * strideLength;
-
-    // Foot lift (feet lift higher in mid-swing)
-    const footLiftL = Math.max(0, Math.sin(walkTime + Math.PI/4)) * 4;
-    const footLiftR = Math.max(0, Math.sin(walkTime + Math.PI + Math.PI/4)) * 4;
+    // Very subtle body bob when walking (1 pixel max)
+    const bodyBob = walking ? Math.abs(Math.sin(t * Math.PI * 4)) * 1 : 0;
 
     const suitMain = '#f0f6fc';
     const suitDark = '#8b949e';
     const suitAccent = '#58a6ff';
 
-    const hipY = y - 14 - verticalBounce;
-    const baseFootY = y;
+    // Body position
+    const bodyY = baseY - 14 - bodyBob;
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // --- LEGS with proper knee bending ---
+    // --- LEGS - simple left/right alternating ---
     ctx.lineWidth = 4;
     ctx.strokeStyle = suitMain;
 
-    // Calculate knee positions with realistic bending
-    const kneeBendL = Math.abs(legPhaseL) * 0.3 + 0.1;
-    const kneeBendR = Math.abs(legPhaseR) * 0.3 + 0.1;
+    // Left leg: forward when phase > 0, back when phase < 0
+    const leftLegX = screenX - 3 + phase * 3;
+    const leftFootY = baseY - (walking && phase > 0 ? Math.sin(t * Math.PI * 2) * 2 : 0);
 
-    // Left leg
-    const kneeLX = screenX - 2 + footLX * 0.4;
-    const kneeLY = hipY + 10 - kneeBendL * 8;
-    const footLY = baseFootY - footLiftL;
+    // Right leg: opposite of left
+    const rightLegX = screenX + 3 - phase * 3;
+    const rightFootY = baseY - (walking && phase < 0 ? -Math.sin(t * Math.PI * 2) * 2 : 0);
 
+    // Draw left leg (thigh to foot)
     ctx.beginPath();
-    ctx.moveTo(screenX - 2 + hipSway, hipY);
-    ctx.quadraticCurveTo(kneeLX, kneeLY, screenX - 2 + footLX, footLY);
+    ctx.moveTo(screenX - 2, bodyY + 2);
+    ctx.lineTo(leftLegX, leftFootY);
     ctx.stroke();
 
-    // Right leg
-    const kneeRX = screenX + 2 + footRX * 0.4;
-    const kneeRY = hipY + 10 - kneeBendR * 8;
-    const footRY = baseFootY - footLiftR;
-
+    // Draw right leg
     ctx.beginPath();
-    ctx.moveTo(screenX + 2 + hipSway, hipY);
-    ctx.quadraticCurveTo(kneeRX, kneeRY, screenX + 2 + footRX, footRY);
+    ctx.moveTo(screenX + 2, bodyY + 2);
+    ctx.lineTo(rightLegX, rightFootY);
     ctx.stroke();
 
     // Boots
     ctx.fillStyle = '#424a53';
-    ctx.fillRect(screenX - 4 + footLX, footLY - 2, 5, 4);
-    ctx.fillRect(screenX + footRX, footRY - 2, 5, 4);
+    ctx.fillRect(leftLegX - 3, leftFootY - 1, 5, 3);
+    ctx.fillRect(rightLegX - 2, rightFootY - 1, 5, 3);
 
     ctx.lineWidth = 1;
 
-    // --- TORSO with slight rotation ---
+    // --- TORSO (no rotation, keep it simple) ---
     ctx.save();
-    ctx.translate(screenX + hipSway * 0.5, hipY - 7);
-    ctx.rotate(shoulderRoll);
+    ctx.translate(screenX, bodyY - 7);
 
     // Body
     ctx.fillStyle = suitMain;
@@ -2290,76 +2634,60 @@ function drawHuman(screenX, screenY) {
 
     ctx.restore();
 
-    // --- ARMS with natural swing ---
-    const shoulderY = hipY - 14;
-    const armSwingL = state.player.moving ? Math.sin(walkTime + Math.PI) * 0.7 : 0;
-    const armSwingR = state.player.moving ? Math.sin(walkTime) * 0.7 : 0;
+    // --- ARMS - simple swing opposite to legs ---
+    const shoulderY = bodyY - 7;
+    const armSwing = walking ? phase * 0.3 : 0;  // Subtle swing
 
-    // Upper arm length and forearm with elbow bend
     ctx.lineWidth = 3;
     ctx.strokeStyle = suitMain;
 
-    // Left arm
-    if (state.selectedTool !== 'gun' || true) {
-        ctx.save();
-        ctx.translate(screenX - 8 + hipSway * 0.3, shoulderY + 4);
-        ctx.rotate(armSwingL);
-
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, 8);
-        // Forearm bends slightly
-        ctx.lineTo(Math.sin(armSwingL) * 2, 14);
-        ctx.stroke();
-
-        // Glove
-        ctx.fillStyle = suitDark;
-        ctx.beginPath();
-        ctx.arc(Math.sin(armSwingL) * 2, 15, 2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
+    // Left arm (swings opposite to left leg, so same as phase)
+    ctx.save();
+    ctx.translate(screenX - 7, shoulderY + 4);
+    ctx.rotate(-armSwing);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 12);
+    ctx.stroke();
+    ctx.fillStyle = suitDark;
+    ctx.beginPath();
+    ctx.arc(0, 13, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // Right arm (or gun arm)
     ctx.save();
-    ctx.translate(screenX + 8 + hipSway * 0.3, shoulderY + 4);
+    ctx.translate(screenX + 7, shoulderY + 4);
 
     if (state.selectedTool === 'gun') {
-        // Holding gun steady with slight movement
-        ctx.rotate(armSwingR * 0.3 + 0.3);
+        ctx.rotate(0.3);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(3, 10);
+        ctx.lineTo(2, 10);
         ctx.stroke();
-
         // Gun
         ctx.fillStyle = '#6e7681';
-        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillRect(1, 8, 12, 4);
         ctx.fillStyle = suitAccent;
-        ctx.fillRect(4, 9, 8, 2);
-        // Muzzle
+        ctx.fillRect(3, 9, 8, 2);
         ctx.fillStyle = '#21262d';
-        ctx.fillRect(13, 9, 3, 2);
+        ctx.fillRect(12, 9, 3, 2);
     } else {
-        ctx.rotate(armSwingR);
+        ctx.rotate(armSwing);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(0, 8);
-        ctx.lineTo(Math.sin(armSwingR) * 2, 14);
+        ctx.lineTo(0, 12);
         ctx.stroke();
-
         ctx.fillStyle = suitDark;
         ctx.beginPath();
-        ctx.arc(Math.sin(armSwingR) * 2, 15, 2, 0, Math.PI * 2);
+        ctx.arc(0, 13, 2, 0, Math.PI * 2);
         ctx.fill();
     }
     ctx.restore();
 
-    // --- HEAD with slight bob ---
-    const headBob = state.player.moving ? Math.sin(walkTime * 2) * 1 : 0;
-    const headX = screenX + hipSway * 0.3;
-    const headY = shoulderY - 6 + headBob;
+    // --- HEAD - very subtle bob ---
+    const headX = screenX;
+    const headY = shoulderY - 6 - bodyBob;
 
     // Helmet
     ctx.fillStyle = '#ffffff';
@@ -2403,14 +2731,13 @@ function drawHuman(screenX, screenY) {
     if (state.player.hasBoots) {
         ctx.fillStyle = 'rgba(0, 255, 136, 0.5)';
         ctx.beginPath();
-        ctx.arc(screenX - 2 + footLX, footLY, 3, 0, Math.PI * 2);
-        ctx.arc(screenX + 2 + footRX, footRY, 3, 0, Math.PI * 2);
+        ctx.arc(leftLegX, leftFootY, 3, 0, Math.PI * 2);
+        ctx.arc(rightLegX, rightFootY, 3, 0, Math.PI * 2);
         ctx.fill();
     }
 
     // Spawn footstep particles when moving
-    if (state.player.moving && Math.random() < 0.1) {
-        const footX = Math.random() < 0.5 ? footLX : footRX;
+    if (walking && Math.random() < 0.1) {
         spawnParticles(state.player.x, state.player.y, '#6e7681', 1);
     }
 }
@@ -2568,6 +2895,7 @@ function draw() {
             else if (tile === TILES.SWAMP) drawBlock(x, y, -2, COLORS.SWAMP_TOP, COLORS.SWAMP_SIDE, 2);
             else if (tile === TILES.SNOW) drawBlock(x, y, 0, COLORS.SNOW_TOP, COLORS.SNOW_SIDE, 4);
             else if (tile === TILES.LAUNCHPAD) drawBlock(x, y, 0, '#424a53', '#21262d', 6);
+            else if (tile === TILES.BASE) drawBlock(x, y, 0, '#d29922', '#9e7112', 8);
             else drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
             
             if (x === state.hover.x && y === state.hover.y) {
@@ -2642,6 +2970,57 @@ function draw() {
                 ctx.moveTo(isoX, isoY - 15);
                 ctx.lineTo(isoX, isoY + 3);
                 ctx.stroke();
+            } else if (tile === TILES.BASE) {
+                // Draw spaceship base structure
+                const isoX = (x - y) * (ISO_WIDTH / 2);
+                const isoY = (x + y) * (ISO_HEIGHT / 2);
+
+                // Main structure - taller building
+                ctx.fillStyle = '#424a53';
+                ctx.fillRect(isoX - 12, isoY - 30, 24, 25);
+
+                // Roof
+                ctx.fillStyle = '#d29922';
+                ctx.beginPath();
+                ctx.moveTo(isoX - 14, isoY - 30);
+                ctx.lineTo(isoX, isoY - 40);
+                ctx.lineTo(isoX + 14, isoY - 30);
+                ctx.closePath();
+                ctx.fill();
+
+                // Door
+                ctx.fillStyle = '#21262d';
+                ctx.fillRect(isoX - 4, isoY - 14, 8, 10);
+
+                // Windows
+                ctx.fillStyle = state.horde.active ? '#da3633' : '#58a6ff';
+                ctx.fillRect(isoX - 10, isoY - 26, 5, 5);
+                ctx.fillRect(isoX + 5, isoY - 26, 5, 5);
+
+                // Antenna
+                ctx.strokeStyle = '#8b949e';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(isoX, isoY - 40);
+                ctx.lineTo(isoX, isoY - 50);
+                ctx.stroke();
+
+                // Blinking light
+                const blink = Math.sin(Date.now() / 300) > 0;
+                ctx.fillStyle = blink ? (state.horde.active ? '#da3633' : '#3fb950') : '#555';
+                ctx.beginPath();
+                ctx.arc(isoX, isoY - 50, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Base HP bar if damaged
+                if (state.base && state.base.hp < state.base.maxHp) {
+                    const barWidth = 30;
+                    const hpPercent = state.base.hp / state.base.maxHp;
+                    ctx.fillStyle = '#21262d';
+                    ctx.fillRect(isoX - barWidth/2, isoY - 55, barWidth, 4);
+                    ctx.fillStyle = hpPercent > 0.5 ? '#3fb950' : (hpPercent > 0.25 ? '#d29922' : '#da3633');
+                    ctx.fillRect(isoX - barWidth/2, isoY - 55, barWidth * hpPercent, 4);
+                }
             }
         }
     }
@@ -2697,7 +3076,15 @@ function draw() {
                 drawLight(lightCtx, pos.x, pos.y - 15, 220 + Math.random() * 10);
             }
         });
-        
+
+        // Base emits light
+        if (state.base) {
+            const basePos = isoToScreen(state.base.x, state.base.y, cx, cy, state.camera);
+            if (basePos.x > -200 && basePos.x < canvas.width + 200 && basePos.y > -200 && basePos.y < canvas.height + 200) {
+                drawLight(lightCtx, basePos.x, basePos.y - 30, 250);
+            }
+        }
+
         state.projectiles.forEach(p => {
             const pos = isoToScreen(p.x, p.y, cx, cy, state.camera);
             drawLight(lightCtx, pos.x, pos.y - 15, 60);
@@ -2777,6 +3164,31 @@ function drawMinimap() {
         ctx.fillStyle = '#e6edf3';
         ctx.fillRect(mapX + t.x * scale - 1, mapY + t.y * scale - 1, 3, 3);
     });
+
+    // BASE - prominent display with pulsing effect
+    if (state.base) {
+        const baseX = mapX + state.base.x * scale;
+        const baseY = mapY + state.base.y * scale;
+        const pulse = (Math.sin(Date.now() / 300) + 1) / 2;
+
+        // Outer glow
+        ctx.fillStyle = state.horde.active ? `rgba(218, 54, 51, ${0.3 + pulse * 0.3})` : `rgba(210, 153, 34, ${0.3 + pulse * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(baseX, baseY, 8 + pulse * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner marker
+        ctx.fillStyle = state.horde.active ? '#da3633' : '#d29922';
+        ctx.beginPath();
+        ctx.arc(baseX, baseY, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Icon
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '8px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('🏗️', baseX, baseY + 3);
+    }
 
     // Enemies (only show nearby or boss)
     state.entities.forEach(e => {
@@ -2900,40 +3312,50 @@ function updateObjective() {
             state.objective = "Craft a Campfire";
         }
     } else if (phase === 2) {
+        const totalDebris = state.player.inventory.debris + (state.base ? state.base.storage.debris : 0);
         if (parts.hull) {
             state.objectivePhase = 3;
-            state.objective = "Build Rocket Engine";
+            state.objective = "Build a BASE (B key)";
             log("Hull schematic recovered!");
+            log("Build a base to construct your ship!");
         } else {
-            const count = state.player.inventory.debris;
-            state.objective = `Collect Ship Debris (${count}/10)`;
+            state.objective = `Collect Ship Debris (${totalDebris}/10)`;
         }
     } else if (phase === 3) {
-        if (parts.engine) {
+        if (state.base) {
             state.objectivePhase = 4;
-            state.objective = "Build Fuel Cell";
-            log("Engine constructed!");
+            state.objective = "Deposit resources & build Engine";
+            log("Base established!");
+            log("Deposit resources (T) and craft parts at base!");
         } else {
-            state.objective = "Build Rocket Engine (50I 20C)";
+            state.objective = "Build a BASE (10W 10S 5I)";
         }
     } else if (phase === 4) {
-        if (parts.fuel) {
+        if (parts.engine) {
             state.objectivePhase = 5;
-            state.objective = "Build Nav Computer";
-            log("Fuel cell ready!");
+            state.objective = "Build Fuel Cell at base";
+            log("Engine constructed!");
         } else {
-            state.objective = "Build Fuel Cell (30I 30C)";
+            state.objective = "Build Engine at base (50I 20C)";
         }
     } else if (phase === 5) {
-        if (parts.computer) {
+        if (parts.fuel) {
             state.objectivePhase = 6;
+            state.objective = "Build Nav Computer at base";
+            log("Fuel cell ready!");
+        } else {
+            state.objective = "Build Fuel Cell at base (30I 30C)";
+        }
+    } else if (phase === 6) {
+        if (parts.computer) {
+            state.objectivePhase = 7;
             state.objective = "BUILD LAUNCHPAD & ESCAPE!";
             log("Navigation computer online!");
             log("ALL SYSTEMS READY - Build launchpad to escape!");
         } else {
-            state.objective = "Build Nav Computer (20I 40C)";
+            state.objective = "Build Nav Computer at base (20I 40C)";
         }
-    } else if (phase === 6) {
+    } else if (phase === 7) {
         state.objective = "BUILD LAUNCHPAD & ESCAPE!";
     }
 
@@ -2952,7 +3374,44 @@ function updateUI() {
     document.getElementById('iron-count').innerText = state.player.inventory.iron;
     document.getElementById('crystal-count').innerText = state.player.inventory.crystal;
     document.getElementById('debris-count').innerText = state.player.inventory.debris;
-    document.getElementById('debris-progress').innerText = `${state.player.inventory.debris}/10`;
+
+    // Total debris (player + base storage)
+    const totalDebris = state.player.inventory.debris + (state.base ? state.base.storage.debris : 0);
+    document.getElementById('debris-progress').innerText = `${totalDebris}/10`;
+
+    // Inventory capacity display
+    document.getElementById('carry-count').innerText = getInventoryTotal();
+    document.getElementById('carry-max').innerText = MAX_INVENTORY_CAPACITY;
+
+    // Base panel
+    const basePanel = document.getElementById('base-panel');
+    if (state.base) {
+        basePanel.style.display = 'block';
+        document.getElementById('base-hp').innerText = `HP: ${state.base.hp}/${state.base.maxHp}`;
+        document.getElementById('base-hp').style.color = state.base.hp > state.base.maxHp * 0.5 ? '#3fb950' :
+            (state.base.hp > state.base.maxHp * 0.25 ? '#d29922' : '#da3633');
+
+        const s = state.base.storage;
+        document.getElementById('base-storage').innerText = `${s.wood}W ${s.stone}S ${s.iron}I ${s.crystal}C ${s.debris}D`;
+
+        // Horde warning
+        const hordeWarning = document.getElementById('horde-warning');
+        if (state.horde.active) {
+            hordeWarning.style.display = 'block';
+            document.getElementById('horde-wave').innerText = state.horde.waveNumber;
+        } else {
+            hordeWarning.style.display = 'none';
+        }
+    } else {
+        basePanel.style.display = 'none';
+    }
+
+    // Base button
+    const baseBtn = document.getElementById('btn-base');
+    if (state.base) {
+        baseBtn.classList.add('disabled');
+        baseBtn.querySelector('.craft-cost').innerText = 'Built ✓';
+    }
 
     document.getElementById('btn-campfire').classList.toggle('active', state.selectedTool === 'campfire');
     document.getElementById('btn-bridge').classList.toggle('active', state.selectedTool === 'bridge');
@@ -2960,6 +3419,7 @@ function updateUI() {
     document.getElementById('btn-gun').classList.toggle('active', state.selectedTool === 'gun');
     document.getElementById('btn-turret').classList.toggle('active', state.selectedTool === 'turret');
     document.getElementById('btn-mine').classList.toggle('active', state.selectedTool === 'mine');
+    document.getElementById('btn-base').classList.toggle('active', state.selectedTool === 'base');
     document.getElementById('btn-launch').classList.toggle('active', state.selectedTool === 'launchpad');
     document.getElementById('objective-text').innerText = state.objective;
     document.getElementById('streak-text').innerText = state.player.killStreak > 0
