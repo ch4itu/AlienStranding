@@ -1911,7 +1911,6 @@ function update(dt) {
     }
 
     // Player Move - Screen-relative (intuitive) controls for isometric view
-    // UP = visually up, DOWN = visually down, LEFT = visually left, RIGHT = visually right
     const moveDelay = state.player.hasBoots ? 100 : 150;
     if (now - state.player.lastMoveTime > moveDelay) {
         let dx = 0, dy = 0;
@@ -1921,24 +1920,19 @@ function update(dt) {
         const left = state.keys['ArrowLeft'] || state.keys['KeyA'];
         const right = state.keys['ArrowRight'] || state.keys['KeyD'];
 
-        // Isometric screen-to-world mapping:
-        // Visual UP    → world (-1, -1) but we move 1 tile at a time
-        // Visual DOWN  → world (+1, +1)
-        // Visual LEFT  → world (-1, +1)
-        // Visual RIGHT → world (+1, -1)
-        if (up) { dx -= 1; dy -= 1; }
-        if (down) { dx += 1; dy += 1; }
-        if (left) { dx -= 1; dy += 1; }
-        if (right) { dx += 1; dy -= 1; }
+        // Screen-relative movement for isometric:
+        // UP/DOWN move along the Y=X diagonal, LEFT/RIGHT along Y=-X diagonal
+        // Alternate X and Y steps based on player position to create smooth diagonal
+        const alternate = (state.player.x + state.player.y) % 2 === 0;
 
-        // Clamp to single tile movement (pick dominant direction)
-        if (dx !== 0 || dy !== 0) {
-            if (dx > 1) dx = 1; if (dx < -1) dx = -1;
-            if (dy > 1) dy = 1; if (dy < -1) dy = -1;
-            // If both are non-zero, alternate to create smooth diagonal
-            if (dx !== 0 && dy !== 0) {
-                if ((now / moveDelay) % 2 < 1) { dy = 0; } else { dx = 0; }
-            }
+        if (up && !down) {
+            if (alternate) { dx = -1; } else { dy = -1; }
+        } else if (down && !up) {
+            if (alternate) { dx = 1; } else { dy = 1; }
+        } else if (left && !right) {
+            if (alternate) { dy = 1; } else { dx = -1; }
+        } else if (right && !left) {
+            if (alternate) { dx = 1; } else { dy = -1; }
         }
 
         if (dx !== 0 || dy !== 0) {
