@@ -281,10 +281,11 @@
         <div style="border-top: 1px solid #30363d; margin: 8px 0;"></div>
 
         <div class="stat-row" style="flex-wrap: wrap; gap: 8px;">
-            <div style="min-width: 60px;"><span class="stat-icon">🪵</span><span id="wood-count">0</span></div>
-            <div style="min-width: 60px;"><span class="stat-icon">🪨</span><span id="stone-count">0</span></div>
-            <div style="min-width: 60px;"><span class="stat-icon">🔩</span><span id="iron-count">0</span></div>
-            <div style="min-width: 60px;"><span class="stat-icon">💎</span><span id="crystal-count">0</span></div>
+            <div style="min-width: 55px;"><span class="stat-icon">🪵</span><span id="wood-count">0</span></div>
+            <div style="min-width: 55px;"><span class="stat-icon">🪨</span><span id="stone-count">0</span></div>
+            <div style="min-width: 55px;"><span class="stat-icon">🔩</span><span id="iron-count">0</span></div>
+            <div style="min-width: 55px;"><span class="stat-icon">💎</span><span id="crystal-count">0</span></div>
+            <div style="min-width: 55px;"><span class="stat-icon">🛸</span><span id="debris-count">0</span></div>
         </div>
 
         <div id="craft-container">
@@ -345,6 +346,30 @@
                     <span class="craft-name">Land Mine</span>
                     <span class="craft-cost">10I 5S</span>
                 </div>
+                <div class="craft-btn" id="btn-engine" onclick="craftRocketPart('engine')">
+                    <span class="craft-key">E</span>
+                    <span class="craft-icon">🔥</span>
+                    <span class="craft-name">Engine</span>
+                    <span class="craft-cost">50I 20C</span>
+                </div>
+                <div class="craft-btn" id="btn-fuel" onclick="craftRocketPart('fuel')">
+                    <span class="craft-key">F</span>
+                    <span class="craft-icon">⛽</span>
+                    <span class="craft-name">Fuel Cell</span>
+                    <span class="craft-cost">30I 30C</span>
+                </div>
+                <div class="craft-btn" id="btn-computer" onclick="craftRocketPart('computer')">
+                    <span class="craft-key">C</span>
+                    <span class="craft-icon">💻</span>
+                    <span class="craft-name">Nav Comp</span>
+                    <span class="craft-cost">20I 40C</span>
+                </div>
+                <div class="craft-btn" id="btn-launch" onclick="selectTool('launchpad')">
+                    <span class="craft-key">L</span>
+                    <span class="craft-icon">🚀</span>
+                    <span class="craft-name">Launch!</span>
+                    <span class="craft-cost">All Parts</span>
+                </div>
             </div>
         </div>
     </div>
@@ -401,6 +426,17 @@ const COLORS = {
     IRON: '#d73a49', 
     CRYSTAL: '#a371f7', 
     
+    // New biomes
+    SWAMP_TOP: '#1a4731',
+    SWAMP_SIDE: '#0d2818',
+    SNOW_TOP: '#e6edf3',
+    SNOW_SIDE: '#c9d1d9',
+
+    // Debris
+    DEBRIS_TOP: '#6e7681',
+    DEBRIS_SIDE: '#484f58',
+    DEBRIS_GLOW: '#58a6ff',
+
     // Structures
     FLOOR_TOP: '#6e7681',
     FLOOR_SIDE: '#484f58',
@@ -427,7 +463,11 @@ const TILES = {
     IRON: 9,
     CRYSTAL: 10,
     MOUNTAIN: 11,
-    MINE: 12
+    MINE: 12,
+    DEBRIS: 13,
+    LAUNCHPAD: 14,
+    SWAMP: 15,
+    SNOW: 16
 };
 
 // --- HELPER: Fast Color Shade ---
@@ -495,7 +535,8 @@ const state = {
         isoX: 0, isoY: 0,
         hp: 100, maxHp: 100,
         xp: 0, maxXp: 50, level: 1,
-        inventory: { wood: 0, stone: 0, iron: 0, crystal: 0 },
+        inventory: { wood: 0, stone: 0, iron: 0, crystal: 0, debris: 0 },
+        rocketParts: { hull: false, engine: false, fuel: false, computer: false },
         facing: { x: 0, y: 1 },
         hasGun: false,
         hasDrill: false,
@@ -558,48 +599,147 @@ function resize() {
 
 // --- WORLD GENERATION ---
 function generateWorld() {
-    
+    // Multi-layer noise for realistic terrain
+    const centerX = WORLD_WIDTH / 2;
+    const centerY = WORLD_HEIGHT / 2;
+
+    // Debris scatter locations (crashed ship parts)
+    const debrisLocations = [];
+    const crashSiteX = Math.floor(WORLD_WIDTH * 0.3 + Math.random() * WORLD_WIDTH * 0.4);
+    const crashSiteY = Math.floor(WORLD_HEIGHT * 0.3 + Math.random() * WORLD_HEIGHT * 0.4);
+
+    // Generate debris trail from crash
+    for (let i = 0; i < 15; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 10 + Math.random() * 40;
+        debrisLocations.push({
+            x: Math.floor(crashSiteX + Math.cos(angle) * dist),
+            y: Math.floor(crashSiteY + Math.sin(angle) * dist)
+        });
+    }
+
     for (let y = 0; y < WORLD_HEIGHT; y++) {
         state.map[y] = [];
         for (let x = 0; x < WORLD_WIDTH; x++) {
-            // Layer 1: Continents
-            let n1 = Noise.noise(x * 0.03, y * 0.03);
-            // Layer 2: Detail
-            let n2 = Noise.noise(x * 0.1, y * 0.1) * 0.5;
-            
-            let elevation = n1 + n2; // Range roughly 0.0 - 1.5
+            // Multiple noise octaves for realistic terrain
+            let e1 = Noise.noise(x * 0.02, y * 0.02); // Large continental features
+            let e2 = Noise.noise(x * 0.05, y * 0.05) * 0.5; // Medium features
+            let e3 = Noise.noise(x * 0.1, y * 0.1) * 0.25; // Small details
+
+            // Temperature gradient (colder at edges, warmer in center)
+            const distFromCenter = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2));
+            const maxDist = Math.sqrt(centerX * centerX + centerY * centerY);
+            const temperature = 1 - (distFromCenter / maxDist) * 0.8 + Noise.noise(x * 0.03 + 200, y * 0.03 + 200) * 0.3;
+
+            // Moisture (varies independently)
+            const moisture = Noise.noise(x * 0.025 + 500, y * 0.025 + 500);
+
+            let elevation = e1 + e2 + e3; // Range roughly 0.0 - 1.75
+
+            // Island effect - lower elevation at edges
+            const edgeDist = Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y) / 30;
+            elevation *= Math.min(1, edgeDist);
 
             let tile = TILES.WATER; // Default Ocean
 
-            if (elevation > 1.1) tile = TILES.MOUNTAIN;
-            else if (elevation > 0.45) tile = TILES.GRASS;
-            else if (elevation > 0.35) tile = TILES.SAND;
-
-            // Rivers: Ridged noise
-            // Find areas where noise is close to 0.5
-            let rVal = Math.abs(Noise.noise(x * 0.04 + 50, y * 0.04 + 50) - 0.5);
-            if (rVal < 0.03 && elevation > 0.3) tile = TILES.WATER;
-
-            // Flora & Resources
-            if (tile === TILES.GRASS) {
-                let veg = Noise.noise(x * 0.15 + 100, y * 0.15 + 100);
-                
-                // Clusters
-                if (veg > 0.7) {
-                     if (Math.random() < 0.5) tile = TILES.TREE;
-                } else if (veg < 0.2) {
-                     // Mineral patch
-                     let res = Math.random();
-                     if (res < 0.05) tile = TILES.CRYSTAL;
-                     else if (res < 0.2) tile = TILES.IRON;
-                     else if (res < 0.5) tile = TILES.ROCK;
+            // Elevation-based biome selection
+            if (elevation > 1.3) {
+                // High mountains - snow if cold
+                tile = temperature < 0.4 ? TILES.SNOW : TILES.MOUNTAIN;
+            } else if (elevation > 1.1) {
+                tile = TILES.MOUNTAIN;
+            } else if (elevation > 0.5) {
+                // Mainland - biome depends on temperature and moisture
+                if (temperature < 0.35) {
+                    tile = TILES.SNOW;
+                } else if (moisture > 0.65 && temperature > 0.5) {
+                    tile = TILES.SWAMP;
+                } else {
+                    tile = TILES.GRASS;
                 }
+            } else if (elevation > 0.4) {
+                // Beach/transition zone
+                tile = TILES.SAND;
             }
+
+            // Rivers - carved through terrain using ridged noise
+            const riverNoise = Math.abs(Noise.noise(x * 0.035 + 50, y * 0.035 + 50) - 0.5);
+            const riverNoise2 = Math.abs(Noise.noise(x * 0.02 + 150, y * 0.05 + 150) - 0.5);
+            if ((riverNoise < 0.025 || riverNoise2 < 0.02) && elevation > 0.45 && elevation < 1.1) {
+                tile = TILES.WATER;
+            }
+
+            // Lakes in low areas
+            if (elevation > 0.5 && elevation < 0.55 && moisture > 0.7) {
+                tile = TILES.WATER;
+            }
+
             state.map[y][x] = tile;
         }
     }
 
-    const spawnPoint = findSpawnPoint();
+    // Second pass: Add flora, resources, and smooth transitions
+    for (let y = 1; y < WORLD_HEIGHT - 1; y++) {
+        for (let x = 1; x < WORLD_WIDTH - 1; x++) {
+            const tile = state.map[y][x];
+
+            // Add sand around water (beach effect)
+            if (tile === TILES.GRASS || tile === TILES.SWAMP) {
+                let nearWater = false;
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (state.map[y + dy][x + dx] === TILES.WATER) nearWater = true;
+                    }
+                }
+                if (nearWater && Math.random() < 0.4) {
+                    state.map[y][x] = TILES.SAND;
+                    continue;
+                }
+            }
+
+            // Flora & Resources based on biome
+            if (tile === TILES.GRASS) {
+                const veg = Noise.noise(x * 0.12 + 100, y * 0.12 + 100);
+                const mineral = Noise.noise(x * 0.08 + 300, y * 0.08 + 300);
+
+                if (veg > 0.65) {
+                    // Forest clusters
+                    if (Math.random() < 0.6) state.map[y][x] = TILES.TREE;
+                } else if (mineral < 0.2) {
+                    // Mineral deposits in specific zones
+                    const res = Math.random();
+                    if (res < 0.08) state.map[y][x] = TILES.CRYSTAL;
+                    else if (res < 0.25) state.map[y][x] = TILES.IRON;
+                    else if (res < 0.5) state.map[y][x] = TILES.ROCK;
+                }
+            } else if (tile === TILES.SWAMP) {
+                // Swamps have trees and crystals
+                if (Math.random() < 0.3) state.map[y][x] = TILES.TREE;
+                else if (Math.random() < 0.05) state.map[y][x] = TILES.CRYSTAL;
+            } else if (tile === TILES.SNOW) {
+                // Snow has rocks and rare crystals
+                if (Math.random() < 0.15) state.map[y][x] = TILES.ROCK;
+                else if (Math.random() < 0.03) state.map[y][x] = TILES.CRYSTAL;
+            } else if (tile === TILES.MOUNTAIN) {
+                // Mountains have iron and stone
+                if (Math.random() < 0.2) state.map[y][x] = TILES.IRON;
+                else if (Math.random() < 0.3) state.map[y][x] = TILES.ROCK;
+            }
+        }
+    }
+
+    // Place debris from crashed ship
+    debrisLocations.forEach(loc => {
+        if (loc.x > 0 && loc.x < WORLD_WIDTH && loc.y > 0 && loc.y < WORLD_HEIGHT) {
+            const tile = state.map[loc.y][loc.x];
+            if (tile !== TILES.WATER && tile !== TILES.MOUNTAIN) {
+                state.map[loc.y][loc.x] = TILES.DEBRIS;
+            }
+        }
+    });
+
+    // Find spawn point near crash site
+    const spawnPoint = findSpawnPointNear(crashSiteX, crashSiteY);
     state.player.x = spawnPoint.x;
     state.player.y = spawnPoint.y;
     state.player.isoX = spawnPoint.x;
@@ -608,6 +748,24 @@ function generateWorld() {
     state.camera.y = (spawnPoint.x + spawnPoint.y) * (ISO_HEIGHT / 2);
 
     for (let i = 0; i < 50; i++) spawnEntity();
+}
+
+function findSpawnPointNear(targetX, targetY) {
+    // Try to spawn near target first
+    for (let radius = 5; radius < 50; radius += 5) {
+        for (let attempts = 0; attempts < 20; attempts++) {
+            const angle = Math.random() * Math.PI * 2;
+            const rx = Math.floor(targetX + Math.cos(angle) * radius);
+            const ry = Math.floor(targetY + Math.sin(angle) * radius);
+            if (rx > 0 && rx < WORLD_WIDTH && ry > 0 && ry < WORLD_HEIGHT) {
+                const tile = state.map[ry][rx];
+                if (tile === TILES.GRASS || tile === TILES.SAND || tile === TILES.SNOW) {
+                    return { x: rx, y: ry };
+                }
+            }
+        }
+    }
+    return findSpawnPoint();
 }
 
 function findSpawnPoint() {
@@ -812,6 +970,10 @@ function setupInput() {
         if (e.key === '7') craftGun();
         if (e.key === '8') craftBoots();
         if (e.key === '9') selectTool('mine');
+        if (e.key.toLowerCase() === 'e') craftRocketPart('engine');
+        if (e.key.toLowerCase() === 'f' && !e.ctrlKey) craftRocketPart('fuel');
+        if (e.key.toLowerCase() === 'c' && !e.ctrlKey) craftRocketPart('computer');
+        if (e.key.toLowerCase() === 'l') selectTool('launchpad');
         if (e.key === 'F5') { e.preventDefault(); saveGame(); }
         if (e.key === 'F9') { e.preventDefault(); loadGame(); }
     });
@@ -909,6 +1071,138 @@ window.craftBoots = function() {
         log("Need 15 Iron, 5 Crystal");
     }
 };
+
+window.craftRocketPart = function(part) {
+    const costs = {
+        engine: { iron: 50, crystal: 20 },
+        fuel: { iron: 30, crystal: 30 },
+        computer: { iron: 20, crystal: 40 }
+    };
+
+    if (!state.player.rocketParts.hull) {
+        log("Need Hull Schematic first! (Collect 10 Debris)");
+        return;
+    }
+
+    if (state.player.rocketParts[part]) {
+        log(`${part.toUpperCase()} already built!`);
+        return;
+    }
+
+    const cost = costs[part];
+    if (state.player.inventory.iron >= cost.iron && state.player.inventory.crystal >= cost.crystal) {
+        state.player.inventory.iron -= cost.iron;
+        state.player.inventory.crystal -= cost.crystal;
+        state.player.rocketParts[part] = true;
+        log(`${part.toUpperCase()} constructed!`);
+        spawnParticles(state.player.x, state.player.y, '#58a6ff', 20);
+        state.screenShake = { intensity: 8, duration: 200 };
+        checkRocketComplete();
+        updateUI();
+    } else {
+        log(`Need ${cost.iron} Iron, ${cost.crystal} Crystal`);
+    }
+};
+
+function checkRocketComplete() {
+    const parts = state.player.rocketParts;
+    if (parts.hull && parts.engine && parts.fuel && parts.computer) {
+        log("ALL ROCKET PARTS COMPLETE!");
+        log("Build a Launchpad to escape!");
+        state.screenShake = { intensity: 15, duration: 500 };
+    }
+}
+
+function canLaunch() {
+    const parts = state.player.rocketParts;
+    return parts.hull && parts.engine && parts.fuel && parts.computer;
+}
+
+function triggerVictory() {
+    state.gameWon = true;
+
+    // Epic launch sequence
+    log("INITIATING LAUNCH SEQUENCE...");
+    state.screenShake = { intensity: 30, duration: 3000 };
+
+    // Spawn tons of particles
+    for (let i = 0; i < 50; i++) {
+        setTimeout(() => {
+            spawnParticles(state.player.x, state.player.y, '#ff6b35', 5);
+            spawnParticles(state.player.x, state.player.y, '#ffcc00', 3);
+            spawnParticles(state.player.x, state.player.y, '#ffffff', 2);
+        }, i * 50);
+    }
+
+    setTimeout(() => {
+        log("3...");
+    }, 1000);
+    setTimeout(() => {
+        log("2...");
+    }, 2000);
+    setTimeout(() => {
+        log("1...");
+    }, 3000);
+    setTimeout(() => {
+        log("LIFTOFF!");
+        showVictoryScreen();
+    }, 4000);
+}
+
+function showVictoryScreen() {
+    // Create victory overlay
+    const overlay = document.createElement('div');
+    overlay.id = 'victory-screen';
+    overlay.style.cssText = `
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0, 0, 0, 0.9);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+        animation: fadeIn 1s ease;
+    `;
+
+    const stats = `
+        <div style="text-align: center; color: #e6edf3; font-family: 'Courier New', monospace;">
+            <h1 style="color: #2f81f7; font-size: 48px; margin-bottom: 10px;">🚀 ESCAPE SUCCESSFUL 🚀</h1>
+            <h2 style="color: #3fb950; margin-bottom: 30px;">You have escaped the alien planet!</h2>
+            <div style="background: rgba(33, 38, 45, 0.9); padding: 30px; border-radius: 10px; border: 1px solid #30363d;">
+                <h3 style="color: #d29922; margin-bottom: 20px;">MISSION STATISTICS</h3>
+                <p style="font-size: 18px; margin: 10px 0;">Days Survived: <span style="color: #58a6ff;">${state.dayCount}</span></p>
+                <p style="font-size: 18px; margin: 10px 0;">Enemies Defeated: <span style="color: #da3633;">${state.player.kills}</span></p>
+                <p style="font-size: 18px; margin: 10px 0;">Final Level: <span style="color: #a371f7;">${state.player.level}</span></p>
+                <p style="font-size: 18px; margin: 10px 0;">Debris Collected: <span style="color: #6e7681;">${state.player.inventory.debris}</span></p>
+            </div>
+            <button onclick="location.reload()" style="
+                margin-top: 30px;
+                padding: 15px 40px;
+                font-size: 18px;
+                background: #238636;
+                border: none;
+                border-radius: 6px;
+                color: white;
+                cursor: pointer;
+                font-family: inherit;
+            ">Play Again</button>
+        </div>
+    `;
+
+    overlay.innerHTML = stats;
+    document.body.appendChild(overlay);
+
+    // Add fade-in animation
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    `;
+    document.head.appendChild(style);
+}
 
 function shoot(originX, originY, targetX, targetY, isTurret = false, isEnemy = false) {
     let vx, vy;
@@ -1054,6 +1348,20 @@ function tryBuild(x, y) {
             } else { log("Need 10I 5S"); }
         } else { log("Invalid location"); }
     }
+    else if (state.selectedTool === 'launchpad') {
+        if (!canLaunch()) {
+            log("Need all rocket parts first!");
+            return;
+        }
+        if ([TILES.GRASS, TILES.SAND, TILES.FLOOR, TILES.SNOW].includes(tile)) {
+            state.map[y][x] = TILES.LAUNCHPAD;
+            log("LAUNCHPAD CONSTRUCTED!");
+            log("Walk onto it to ESCAPE!");
+            spawnParticles(x, y, '#d29922', 20);
+            state.screenShake = { intensity: 15, duration: 500 };
+            state.selectedTool = null;
+        } else { log("Invalid location for launchpad"); }
+    }
     updateUI();
 }
 
@@ -1163,6 +1471,11 @@ function update(dt) {
                 else {
                     state.player.x = targetX;
                     state.player.y = targetY;
+
+                    // Check for victory (launchpad)
+                    if (state.map[targetY][targetX] === TILES.LAUNCHPAD && canLaunch()) {
+                        triggerVictory();
+                    }
                 }
                 state.player.lastMoveTime = now;
             } else {
@@ -1307,7 +1620,7 @@ function update(dt) {
 function isWalkable(x, y) {
     if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) return false;
     const tile = state.map[y][x];
-    return [TILES.GRASS, TILES.SAND, TILES.FLOOR].includes(tile);
+    return [TILES.GRASS, TILES.SAND, TILES.FLOOR, TILES.SWAMP, TILES.SNOW, TILES.LAUNCHPAD].includes(tile);
 }
 
 function getEntityAt(x, y) {
@@ -1358,6 +1671,19 @@ function interactWithTile(x, y) {
         state.depletedResources.push({ x, y, type: TILES.CRYSTAL });
         log(`+${1*yieldMult} Crystal`);
         gainXp(20);
+    } else if (tile === TILES.DEBRIS) {
+        state.player.inventory.debris += 1;
+        spawnParticles(x, y, COLORS.DEBRIS_GLOW, 10);
+        spawnParticles(x, y, '#ff6b35', 5);
+        state.map[y][x] = TILES.GRASS;
+        log(`+1 Ship Debris (${state.player.inventory.debris}/10)`);
+        gainXp(30);
+        // Check for rocket part discovery
+        if (state.player.inventory.debris >= 10 && !state.player.rocketParts.hull) {
+            state.player.rocketParts.hull = true;
+            log("HULL SCHEMATIC RECOVERED!");
+            state.screenShake = { intensity: 10, duration: 300 };
+        }
     }
     updateUI();
 }
@@ -1575,106 +1901,294 @@ function drawCrystal(x, y) {
     ctx.globalAlpha = 1.0;
 }
 
+function drawDebris(x, y) {
+    const isoX = (x - y) * (ISO_WIDTH / 2);
+    const isoY = (x + y) * (ISO_HEIGHT / 2);
+    const hash = getHash(x, y);
+    const type = Math.floor(hash * 4);
+
+    // Draw base ground
+    drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
+
+    // Debris glow effect
+    const pulse = (Math.sin(Date.now() / 500 + x + y) + 1) / 2 * 0.3 + 0.2;
+    ctx.fillStyle = `rgba(88, 166, 255, ${pulse})`;
+    ctx.beginPath();
+    ctx.arc(isoX, isoY - 8, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Different debris types
+    ctx.fillStyle = COLORS.DEBRIS_TOP;
+    if (type === 0) {
+        // Hull panel
+        ctx.fillRect(isoX - 10, isoY - 15, 20, 12);
+        ctx.fillStyle = '#424a53';
+        ctx.fillRect(isoX - 8, isoY - 13, 6, 3);
+        ctx.fillRect(isoX + 2, isoY - 13, 6, 3);
+    } else if (type === 1) {
+        // Engine part
+        ctx.beginPath();
+        ctx.arc(isoX, isoY - 10, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff6b35';
+        ctx.beginPath();
+        ctx.arc(isoX, isoY - 10, 4, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (type === 2) {
+        // Circuit board
+        ctx.fillRect(isoX - 8, isoY - 12, 16, 10);
+        ctx.strokeStyle = '#58a6ff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+            ctx.moveTo(isoX - 6 + i * 5, isoY - 11);
+            ctx.lineTo(isoX - 6 + i * 5, isoY - 4);
+        }
+        ctx.stroke();
+    } else {
+        // Twisted metal
+        ctx.beginPath();
+        ctx.moveTo(isoX - 8, isoY - 5);
+        ctx.lineTo(isoX, isoY - 18);
+        ctx.lineTo(isoX + 8, isoY - 8);
+        ctx.lineTo(isoX + 3, isoY - 5);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Sparking effect
+    if (Math.random() < 0.02) {
+        spawnParticles(x, y, '#58a6ff', 2);
+    }
+}
+
 function drawHuman(screenX, screenY) {
+    // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
     ctx.ellipse(screenX, screenY - ISO_HEIGHT/2, 8, 4, 0, 0, Math.PI*2);
     ctx.fill();
 
     const y = screenY - ISO_HEIGHT/2;
-    const walkTime = state.player.moving ? Date.now() / 150 : 0;
-    
-    // Improved Walk Cycle: Legs oscillate back and forth
-    const legL = Math.sin(walkTime) * 6;
-    const legR = Math.sin(walkTime + Math.PI) * 6;
-    const bounce = Math.abs(Math.sin(walkTime * 2)) * 1.5;
+    const walkTime = state.player.moving ? Date.now() / 120 : 0;
+    const walkCycle = walkTime % (Math.PI * 2);
+
+    // Realistic human gait parameters
+    const strideLength = 8;
+    const hipSway = state.player.moving ? Math.sin(walkTime * 2) * 1.5 : 0;
+    const verticalBounce = state.player.moving ? Math.abs(Math.sin(walkTime * 2)) * 2.5 : 0;
+    const shoulderRoll = state.player.moving ? Math.sin(walkTime) * 0.15 : 0;
+
+    // Leg phases (opposite to each other)
+    const legPhaseL = Math.sin(walkTime);
+    const legPhaseR = Math.sin(walkTime + Math.PI);
+
+    // Foot positions with natural swing
+    const footLX = legPhaseL * strideLength;
+    const footRX = legPhaseR * strideLength;
+
+    // Foot lift (feet lift higher in mid-swing)
+    const footLiftL = Math.max(0, Math.sin(walkTime + Math.PI/4)) * 4;
+    const footLiftR = Math.max(0, Math.sin(walkTime + Math.PI + Math.PI/4)) * 4;
 
     const suitMain = '#f0f6fc';
     const suitDark = '#8b949e';
+    const suitAccent = '#58a6ff';
 
-    const hipY = y - 14 - bounce;
+    const hipY = y - 14 - verticalBounce;
+    const baseFootY = y;
 
-    // Draw Right Leg (Back)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // --- LEGS with proper knee bending ---
     ctx.lineWidth = 4;
     ctx.strokeStyle = suitMain;
-    ctx.lineCap = 'round';
-    
-    // Knee logic
-    const kneeY = hipY + 8;
-    
-    // Right
+
+    // Calculate knee positions with realistic bending
+    const kneeBendL = Math.abs(legPhaseL) * 0.3 + 0.1;
+    const kneeBendR = Math.abs(legPhaseR) * 0.3 + 0.1;
+
+    // Left leg
+    const kneeLX = screenX - 2 + footLX * 0.4;
+    const kneeLY = hipY + 10 - kneeBendL * 8;
+    const footLY = baseFootY - footLiftL;
+
     ctx.beginPath();
-    ctx.moveTo(screenX + 2, hipY);
-    ctx.lineTo(screenX + 2 + (legR * 0.5), kneeY);
-    ctx.lineTo(screenX + 2 + legR, y);
+    ctx.moveTo(screenX - 2 + hipSway, hipY);
+    ctx.quadraticCurveTo(kneeLX, kneeLY, screenX - 2 + footLX, footLY);
     ctx.stroke();
 
-    // Left
+    // Right leg
+    const kneeRX = screenX + 2 + footRX * 0.4;
+    const kneeRY = hipY + 10 - kneeBendR * 8;
+    const footRY = baseFootY - footLiftR;
+
     ctx.beginPath();
-    ctx.moveTo(screenX - 2, hipY);
-    ctx.lineTo(screenX - 2 + (legL * 0.5), kneeY);
-    ctx.lineTo(screenX - 2 + legL, y);
+    ctx.moveTo(screenX + 2 + hipSway, hipY);
+    ctx.quadraticCurveTo(kneeRX, kneeRY, screenX + 2 + footRX, footRY);
     ctx.stroke();
+
+    // Boots
+    ctx.fillStyle = '#424a53';
+    ctx.fillRect(screenX - 4 + footLX, footLY - 2, 5, 4);
+    ctx.fillRect(screenX + footRX, footRY - 2, 5, 4);
 
     ctx.lineWidth = 1;
 
-    // Torso
-    ctx.fillStyle = suitMain; 
-    ctx.fillRect(screenX - 7, hipY - 14, 14, 14);
-    ctx.fillStyle = suitDark;
-    ctx.fillRect(screenX - 3, hipY - 12, 6, 6);
-
-    // Backpack
-    ctx.fillStyle = '#b1bac4';
-    if(state.player.facing.y < 0) { 
-        ctx.fillRect(screenX - 6, hipY - 14, 12, 10);
-    }
-
-    // Arms
-    const shoulderY = hipY - 12;
-    const armL_Rot = Math.sin(walkTime + Math.PI) * 0.6;
-    const armR_Rot = Math.sin(walkTime) * 0.6;
-
-    // Left Arm
+    // --- TORSO with slight rotation ---
     ctx.save();
-    ctx.translate(screenX - 9, shoulderY + 2);
-    ctx.rotate(armL_Rot);
+    ctx.translate(screenX + hipSway * 0.5, hipY - 7);
+    ctx.rotate(shoulderRoll);
+
+    // Body
     ctx.fillStyle = suitMain;
-    ctx.fillRect(-1.5, 0, 3, 10);
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(6, -8);
+    ctx.lineTo(7, 7);
+    ctx.lineTo(-7, 7);
+    ctx.closePath();
+    ctx.fill();
+
+    // Suit details
+    ctx.fillStyle = suitDark;
+    ctx.fillRect(-3, -5, 6, 5);
+    ctx.fillStyle = suitAccent;
+    ctx.fillRect(-1, -4, 2, 3);
+
+    // Life support unit
+    ctx.fillStyle = '#6e7681';
+    ctx.fillRect(-4, 0, 8, 5);
+    ctx.fillStyle = '#da3633';
+    ctx.beginPath();
+    ctx.arc(0, 2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
-    
-    // Right Arm
-    if (state.selectedTool !== 'gun') {
+
+    // --- ARMS with natural swing ---
+    const shoulderY = hipY - 14;
+    const armSwingL = state.player.moving ? Math.sin(walkTime + Math.PI) * 0.7 : 0;
+    const armSwingR = state.player.moving ? Math.sin(walkTime) * 0.7 : 0;
+
+    // Upper arm length and forearm with elbow bend
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = suitMain;
+
+    // Left arm
+    if (state.selectedTool !== 'gun' || true) {
         ctx.save();
-        ctx.translate(screenX + 7, shoulderY + 2);
-        ctx.rotate(armR_Rot);
-        ctx.fillStyle = suitMain;
-        ctx.fillRect(-1.5, 0, 3, 10);
+        ctx.translate(screenX - 8 + hipSway * 0.3, shoulderY + 4);
+        ctx.rotate(armSwingL);
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, 8);
+        // Forearm bends slightly
+        ctx.lineTo(Math.sin(armSwingL) * 2, 14);
+        ctx.stroke();
+
+        // Glove
+        ctx.fillStyle = suitDark;
+        ctx.beginPath();
+        ctx.arc(Math.sin(armSwingL) * 2, 15, 2, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.restore();
     }
 
-    // Head
+    // Right arm (or gun arm)
+    ctx.save();
+    ctx.translate(screenX + 8 + hipSway * 0.3, shoulderY + 4);
+
+    if (state.selectedTool === 'gun') {
+        // Holding gun steady with slight movement
+        ctx.rotate(armSwingR * 0.3 + 0.3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(3, 10);
+        ctx.stroke();
+
+        // Gun
+        ctx.fillStyle = '#6e7681';
+        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillStyle = suitAccent;
+        ctx.fillRect(4, 9, 8, 2);
+        // Muzzle
+        ctx.fillStyle = '#21262d';
+        ctx.fillRect(13, 9, 3, 2);
+    } else {
+        ctx.rotate(armSwingR);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(Math.sin(armSwingR) * 2, 14);
+        ctx.stroke();
+
+        ctx.fillStyle = suitDark;
+        ctx.beginPath();
+        ctx.arc(Math.sin(armSwingR) * 2, 15, 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    // --- HEAD with slight bob ---
+    const headBob = state.player.moving ? Math.sin(walkTime * 2) * 1 : 0;
+    const headX = screenX + hipSway * 0.3;
+    const headY = shoulderY - 6 + headBob;
+
+    // Helmet
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(screenX, shoulderY - 4, 7, 0, Math.PI*2);
-    ctx.fill();
-    // Visor
-    ctx.fillStyle = '#d29922';
-    const faceDir = state.player.facing.x * 2;
-    ctx.beginPath();
-    ctx.ellipse(screenX + faceDir, shoulderY - 4, 5, 3, 0, 0, Math.PI*2);
+    ctx.arc(headX, headY, 8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Weapon
-    if (state.selectedTool === 'gun') {
-         ctx.save();
-         ctx.translate(screenX + 9, shoulderY + 6);
-         ctx.rotate(armR_Rot); 
-         ctx.fillStyle = '#c9d1d9'; 
-         ctx.fillRect(0, -2, 10, 4);
-         ctx.fillStyle = '#58a6ff'; 
-         ctx.fillRect(2, -1, 6, 2);
-         ctx.restore();
+    // Helmet ring
+    ctx.strokeStyle = suitDark;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(headX, headY, 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Visor with reflection
+    const faceDir = state.player.facing.x * 2.5 + state.player.facing.y * 0.5;
+    ctx.fillStyle = '#d29922';
+    ctx.beginPath();
+    ctx.ellipse(headX + faceDir, headY, 5, 4, 0.1 * state.player.facing.x, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Visor shine
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(headX + faceDir - 1, headY - 1, 2, 1.5, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Antenna
+    ctx.strokeStyle = '#8b949e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(headX + 5, headY - 6);
+    ctx.lineTo(headX + 8, headY - 12);
+    ctx.stroke();
+    ctx.fillStyle = '#da3633';
+    ctx.beginPath();
+    ctx.arc(headX + 8, headY - 12, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Speed boots indicator
+    if (state.player.hasBoots) {
+        ctx.fillStyle = 'rgba(0, 255, 136, 0.5)';
+        ctx.beginPath();
+        ctx.arc(screenX - 2 + footLX, footLY, 3, 0, Math.PI * 2);
+        ctx.arc(screenX + 2 + footRX, footRY, 3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Spawn footstep particles when moving
+    if (state.player.moving && Math.random() < 0.1) {
+        const footX = Math.random() < 0.5 ? footLX : footRX;
+        spawnParticles(state.player.x, state.player.y, '#6e7681', 1);
     }
 }
 
@@ -1828,6 +2342,9 @@ function draw() {
             else if (tile === TILES.SAND) drawBlock(x, y, 0, COLORS.SAND_TOP, COLORS.SAND_SIDE, 4);
             else if (tile === TILES.FLOOR) drawBlock(x, y, 0, COLORS.FLOOR_TOP, COLORS.FLOOR_SIDE, 4);
             else if (tile === TILES.MOUNTAIN) drawBlock(x, y, 0, COLORS.MOUNTAIN_TOP, COLORS.MOUNTAIN_SIDE, 24);
+            else if (tile === TILES.SWAMP) drawBlock(x, y, -2, COLORS.SWAMP_TOP, COLORS.SWAMP_SIDE, 2);
+            else if (tile === TILES.SNOW) drawBlock(x, y, 0, COLORS.SNOW_TOP, COLORS.SNOW_SIDE, 4);
+            else if (tile === TILES.LAUNCHPAD) drawBlock(x, y, 0, '#424a53', '#21262d', 6);
             else drawBlock(x, y, 0, COLORS.GRASS_TOP, COLORS.GRASS_SIDE, 4);
             
             if (x === state.hover.x && y === state.hover.y) {
@@ -1888,6 +2405,20 @@ function draw() {
                     ctx.arc(isoX, isoY - 6, 3, 0, Math.PI * 2);
                     ctx.fill();
                 }
+            } else if (tile === TILES.DEBRIS) {
+                drawDebris(x, y);
+            } else if (tile === TILES.LAUNCHPAD) {
+                // Draw launchpad markings
+                const isoX = (x - y) * (ISO_WIDTH / 2);
+                const isoY = (x + y) * (ISO_HEIGHT / 2);
+                ctx.strokeStyle = '#d29922';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(isoX - 15, isoY - 6);
+                ctx.lineTo(isoX + 15, isoY - 6);
+                ctx.moveTo(isoX, isoY - 15);
+                ctx.lineTo(isoX, isoY + 3);
+                ctx.stroke();
             }
         }
     }
@@ -1999,6 +2530,9 @@ function drawMinimap() {
             if (tile === TILES.WATER) color = '#1f6feb';
             else if (tile === TILES.MOUNTAIN) color = '#57606a';
             else if (tile === TILES.SAND) color = '#d29922';
+            else if (tile === TILES.SWAMP) color = '#1a4731';
+            else if (tile === TILES.SNOW) color = '#c9d1d9';
+            else if (tile === TILES.DEBRIS) color = '#58a6ff';
             else if (tile === TILES.TREE) color = '#2e7d32';
 
             ctx.fillStyle = color;
@@ -2080,6 +2614,8 @@ function updateObjective() {
     const previousObjective = state.objective;
     const previousPhase = state.objectivePhase;
     const phase = state.objectivePhase;
+    const parts = state.player.rocketParts;
+
     if (phase === 0) {
         if (state.player.inventory.wood >= 10) {
             state.objectivePhase = 1;
@@ -2091,28 +2627,50 @@ function updateObjective() {
     } else if (phase === 1) {
         if (state.campfires.length > 0) {
             state.objectivePhase = 2;
-            state.objective = "Deploy a Sentry Turret";
+            state.objective = "Collect Ship Debris (0/10)";
             log("Objective complete: Campfire lit.");
+            log("Search for crashed ship debris nearby!");
         } else {
             state.objective = "Craft a Campfire";
         }
     } else if (phase === 2) {
-        if (state.turrets.length > 0) {
+        if (parts.hull) {
             state.objectivePhase = 3;
-            state.objective = "Survive until Day 3";
-            log("Objective complete: Sentry deployed.");
+            state.objective = "Build Rocket Engine";
+            log("Hull schematic recovered!");
         } else {
-            state.objective = "Deploy a Sentry Turret";
+            const count = state.player.inventory.debris;
+            state.objective = `Collect Ship Debris (${count}/10)`;
         }
     } else if (phase === 3) {
-        if (state.dayCount >= 3) {
+        if (parts.engine) {
             state.objectivePhase = 4;
-            state.objective = "Signal stabilized. Keep surviving.";
-            log("Mission milestone achieved! The signal is stable.");
+            state.objective = "Build Fuel Cell";
+            log("Engine constructed!");
         } else {
-            state.objective = "Survive until Day 3";
+            state.objective = "Build Rocket Engine (50I 20C)";
         }
+    } else if (phase === 4) {
+        if (parts.fuel) {
+            state.objectivePhase = 5;
+            state.objective = "Build Nav Computer";
+            log("Fuel cell ready!");
+        } else {
+            state.objective = "Build Fuel Cell (30I 30C)";
+        }
+    } else if (phase === 5) {
+        if (parts.computer) {
+            state.objectivePhase = 6;
+            state.objective = "BUILD LAUNCHPAD & ESCAPE!";
+            log("Navigation computer online!");
+            log("ALL SYSTEMS READY - Build launchpad to escape!");
+        } else {
+            state.objective = "Build Nav Computer (20I 40C)";
+        }
+    } else if (phase === 6) {
+        state.objective = "BUILD LAUNCHPAD & ESCAPE!";
     }
+
     if (state.objective !== previousObjective || state.objectivePhase !== previousPhase) {
         updateUI();
     }
@@ -2127,13 +2685,15 @@ function updateUI() {
     document.getElementById('stone-count').innerText = state.player.inventory.stone;
     document.getElementById('iron-count').innerText = state.player.inventory.iron;
     document.getElementById('crystal-count').innerText = state.player.inventory.crystal;
-    
+    document.getElementById('debris-count').innerText = state.player.inventory.debris;
+
     document.getElementById('btn-campfire').classList.toggle('active', state.selectedTool === 'campfire');
     document.getElementById('btn-bridge').classList.toggle('active', state.selectedTool === 'bridge');
     document.getElementById('btn-wall').classList.toggle('active', state.selectedTool === 'wall');
     document.getElementById('btn-gun').classList.toggle('active', state.selectedTool === 'gun');
     document.getElementById('btn-turret').classList.toggle('active', state.selectedTool === 'turret');
     document.getElementById('btn-mine').classList.toggle('active', state.selectedTool === 'mine');
+    document.getElementById('btn-launch').classList.toggle('active', state.selectedTool === 'launchpad');
     document.getElementById('objective-text').innerText = state.objective;
     document.getElementById('streak-text').innerText = state.player.killStreak > 0
         ? `Streak x${state.player.killStreak}`
@@ -2157,6 +2717,33 @@ function updateUI() {
         bootsBtn.classList.add('disabled');
         bootsBtn.querySelector('.craft-name').innerText = "Boots MK1";
         bootsBtn.querySelector('.craft-cost').innerText = "Active";
+    }
+
+    // Rocket parts status
+    const parts = state.player.rocketParts;
+
+    const engineBtn = document.getElementById('btn-engine');
+    if (parts.engine) {
+        engineBtn.classList.add('disabled');
+        engineBtn.querySelector('.craft-cost').innerText = "Built ✓";
+    }
+
+    const fuelBtn = document.getElementById('btn-fuel');
+    if (parts.fuel) {
+        fuelBtn.classList.add('disabled');
+        fuelBtn.querySelector('.craft-cost').innerText = "Built ✓";
+    }
+
+    const computerBtn = document.getElementById('btn-computer');
+    if (parts.computer) {
+        computerBtn.classList.add('disabled');
+        computerBtn.querySelector('.craft-cost').innerText = "Built ✓";
+    }
+
+    const launchBtn = document.getElementById('btn-launch');
+    if (canLaunch()) {
+        launchBtn.style.background = 'rgba(35, 134, 54, 0.3)';
+        launchBtn.style.borderColor = '#238636';
     }
 }
 
