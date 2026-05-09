@@ -18,6 +18,30 @@
             color: #c9d1d9;
             touch-action: none;
         }
+        #cosmic-sky {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: -1;
+            background:
+                radial-gradient(circle at 20% 25%, rgba(123, 97, 255, 0.28) 0%, rgba(123, 97, 255, 0) 40%),
+                radial-gradient(circle at 80% 20%, rgba(0, 229, 255, 0.24) 0%, rgba(0, 229, 255, 0) 45%),
+                radial-gradient(circle at 55% 80%, rgba(255, 0, 153, 0.2) 0%, rgba(255, 0, 153, 0) 45%);
+            filter: blur(2px) saturate(1.15);
+            animation: driftNebula 18s ease-in-out infinite alternate;
+        }
+        #cosmic-sky::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image:
+                radial-gradient(circle at 10% 40%, rgba(255,255,255,0.75) 1px, transparent 1.5px),
+                radial-gradient(circle at 75% 30%, rgba(255,255,255,0.55) 1px, transparent 1.5px),
+                radial-gradient(circle at 40% 85%, rgba(255,255,255,0.65) 1px, transparent 1.5px),
+                radial-gradient(circle at 85% 75%, rgba(255,255,255,0.5) 1px, transparent 1.5px);
+            animation: twinkle 3s linear infinite;
+            opacity: 0.8;
+        }
         #gameCanvas {
             display: block;
         }
@@ -193,6 +217,28 @@
             background: radial-gradient(circle at 50% 40%, rgba(0,0,0,0) 0%, rgba(0,0,0,0.1) 55%, rgba(0,0,0,0.45) 100%);
             mix-blend-mode: screen;
         }
+        #title-banner {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            pointer-events: none;
+            text-align: center;
+            color: #e6edf3;
+            text-shadow: 0 0 8px rgba(88, 166, 255, 0.45), 0 0 22px rgba(188, 109, 255, 0.35);
+            letter-spacing: 1px;
+            opacity: 0.85;
+        }
+        #title-banner h1 {
+            margin: 0;
+            font-size: clamp(16px, 2.8vw, 26px);
+            text-transform: uppercase;
+        }
+        #title-banner p {
+            margin: 2px 0 0;
+            font-size: clamp(9px, 1.4vw, 12px);
+            color: #79c0ff;
+        }
 
         .debris-meter {
             display: inline-flex;
@@ -288,6 +334,14 @@
             0%, 100% { opacity: 1; }
             50% { opacity: 0.5; }
         }
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.35; }
+            50% { opacity: 0.9; }
+        }
+        @keyframes driftNebula {
+            0% { transform: scale(1) translate3d(0, 0, 0); }
+            100% { transform: scale(1.05) translate3d(-1.5%, 1.5%, 0); }
+        }
 
         @media (max-width: 768px) {
             #dpad, #action-btn { display: block; display: flex; }
@@ -300,9 +354,14 @@
 </head>
 <body>
 
+<div id="cosmic-sky"></div>
 <canvas id="gameCanvas"></canvas>
 <div id="cold-overlay"></div>
 <div id="vignette"></div>
+<div id="title-banner">
+    <h1>Alien Stranding</h1>
+    <p>Exotic Survival Protocol • Sector Xeno-427</p>
+</div>
 
 <div id="ui-layer">
     <div class="hud-panel">
